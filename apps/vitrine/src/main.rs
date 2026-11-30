@@ -134,7 +134,7 @@ impl App {
         std::thread::spawn(move || {
             let done = match std::fs::read(&path) {
                 Err(e) => Done::Failed(format!("Can't read {}: {e}", file_name(&path))),
-                Ok(bytes) => match host.import(&bytes, &file_name(&path)) {
+                Ok(bytes) => match host.import(&bytes, &file_name(&path), path.parent()) {
                     Ok(scene) => Done::Loaded(Box::new(scene), file_name(&path)),
                     Err(e) => Done::Failed(e),
                 },

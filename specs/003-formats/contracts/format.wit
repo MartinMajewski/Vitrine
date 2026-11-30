@@ -48,7 +48,7 @@ interface types {
         normals: list<f32>,
         /// Linear RGBA per vertex, or empty.
         colors: list<f32>,
-        /// uv per vertex, or empty.
+        /// uv per vertex (origin top-left, as in glTF), or empty.
         uvs: list<f32>,
         /// Three per triangle; empty means positions are already a triangle list.
         indices: list<u32>,

@@ -32,3 +32,6 @@ Host: `PluginHost::import(bytes, file_name, base_dir: Option<&Path>)`; the store
 - glTF Y-up → Z-up with one extra root node rotating +90° about X; export applies the inverse to every root.
 - glTF texture bytes come from bufferView, data URI or related file; mime from the image, else by extension.
 - glTF export writes factors and textures for every slot (textures embedded as bufferViews).
+- UVs use glTF's top-left origin (now stated in the WIT); OBJ flips v both ways.
+- 3MF export writes geometry only. shortcut: no colours/materials out, add a colour group when needed.
+- glTF import skips non-triangle primitives. shortcut: convert strips/fans when a file needs it.
