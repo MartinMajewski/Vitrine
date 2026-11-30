@@ -189,14 +189,19 @@ impl Navigation {
             self.cap.rotation.z,
         ]);
         self.cap_live = shaped;
-        let cap = MouseState {
-            translation: Vec3::new(shaped[0], shaped[1], shaped[2]),
-            rotation: Vec3::new(shaped[3], shaped[4], shaped[5]),
-            ..self.cap
-        };
-        let s = &self.cap_settings;
-        let cap_rates = Vec3::new(s.rad_per_s(3), s.rad_per_s(4), s.rad_per_s(5));
-        let cap_walk_mps = glam::vec2(s.axes[0].full_speed, s.axes[1].full_speed);
+        let cap = self.cap;
+        let motion = self.cap_settings.motion(
+            [
+                cap.translation.x,
+                cap.translation.y,
+                cap.translation.z,
+                cap.rotation.x,
+                cap.rotation.y,
+                cap.rotation.z,
+            ],
+            self.orbit.distance,
+            dt,
+        );
         if cap.pressed & space_mouse::RIGHT != 0 {
             let next = match self.mode {
                 Mode::Orbit => Mode::Turntable,
@@ -249,33 +254,23 @@ impl Navigation {
                     self.orbit.trackball(rotate);
                     self.orbit.orientation = space_mouse::orbit_turn(
                         self.orbit.orientation,
-                        cap.rotation,
-                        cap_rates,
-                        dt,
+                        Vec3::new(motion.pitch, motion.yaw, motion.roll),
                     );
                 } else {
                     if self.spin
                         && !response.dragged()
                         && self.pad.right == glam::Vec2::ZERO
-                        && cap.rotation == Vec3::ZERO
+                        && !motion.turns()
                     {
                         rotate.x += 0.35 / 0.008 * dt;
                     }
                     self.orbit.turntable(rotate);
                     let (yaw, pitch) = self.orbit.yaw_pitch();
-                    let (dyaw, dpitch) = space_mouse::turntable_turn(cap.rotation, cap_rates, dt);
-                    self.orbit.set_yaw_pitch(yaw + dyaw, pitch + dpitch);
+                    self.orbit
+                        .set_yaw_pitch(yaw + motion.yaw, pitch + motion.pitch);
                 }
-                let distance = self.orbit.distance;
-                let s = &self.cap_settings;
-                let cap_mm = Vec3::new(
-                    s.mm_per_s(0, distance),
-                    s.mm_per_s(1, distance),
-                    s.mm_per_s(2, distance),
-                );
-                let (cap_slide, cap_dolly) = space_mouse::pan_zoom(cap.translation, cap_mm, dt);
-                self.orbit.slide(cap_slide);
-                self.orbit.dolly(cap_dolly);
+                self.orbit.slide(motion.slide);
+                self.orbit.dolly(motion.forward);
                 if response.dragged_by(egui::PointerButton::Secondary)
                     || response.dragged_by(egui::PointerButton::Middle)
                 {
@@ -309,22 +304,24 @@ impl Navigation {
                 });
                 let look = glam::vec2(mouse.x, mouse.y) * 0.0025
                     + glam::vec2(self.pad.right.x, -self.pad.right.y) * 2.5 * dt
-                    + space_mouse::game_look(cap.rotation, cap_rates, dt);
+                    + glam::vec2(motion.yaw, -motion.pitch);
                 if let Some(p) = &mut self.world.player {
                     p.yaw -= look.x;
                     p.pitch = (p.pitch - look.y).clamp(-1.5, 1.5);
                 }
                 let axis = |a: Key, b: Key| (keys(b) as i8 - keys(a) as i8) as f32;
-                let walk = space_mouse::game_walk(cap.translation, cap_walk_mps);
+                // The cap walks at its own m/s (full-size person), in the direction it is pushed.
+                let walk_speed = motion.walk.length();
+                let walk = motion.walk / walk_speed.max(1e-6);
                 input = PlayerInput {
-                    forward: axis(Key::S, Key::W) + self.pad.left.y + walk.forward,
-                    right: axis(Key::A, Key::D) + self.pad.left.x + walk.right,
+                    forward: axis(Key::S, Key::W) + self.pad.left.y + walk.y,
+                    right: axis(Key::A, Key::D) + self.pad.left.x + walk.x,
                     run: ui.input(|i| i.modifiers.shift) || self.pad.run,
                     jump: keys(Key::Space)
                         || self.pad.jump_pressed
-                        || walk.jump
+                        || motion.lift > space_mouse::LIFT_TO_JUMP
                         || cap.pressed & space_mouse::LEFT != 0,
-                    speed_mps: walk.speed_mps,
+                    speed_mps: (walk_speed > 0.0).then_some(walk_speed),
                 };
             }
         }

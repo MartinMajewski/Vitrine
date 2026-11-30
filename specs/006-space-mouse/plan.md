@@ -21,3 +21,7 @@ II: the HID report parser is vendored from SolidCraft (`crates/space-mouse/src/d
 - `crates/render/src/camera.rs` — `OrbitCamera::slide(mm)` and `dolly(mm)` so the cap moves in world units instead of screen points.
 - `crates/physics` — `PlayerInput::speed_mps` (full-size m/s) scaled by the walker.
 - `apps/vitrine/src/settings.rs` — Settings window, 3D mouse table (option A); ⌘, in `main.rs`, gear in `Navigation::mode_pill`; saved with eframe storage.
+
+## Extension: axis actions (User Story 5)
+- `cap_settings.rs`: `Action` per axis, `NATURAL` axis directions (X right, Y away, Z up), `motion()` turns six deflections into one frame of camera slide/forward/pitch/yaw/roll plus game walk and lift. The old per-mode mapping functions are gone except `orbit_turn`.
+- Settings: Action dropdown; switching between a move and a turn resets the speed. Storage key `cap_settings.v2`.

@@ -17,6 +17,10 @@ Left button frames the model (like key F); right button cycles Orbit → Turntab
 Martin opens Settings (⌘, or the gear at the end of the mode pill) and tunes the cap in a "3D mouse" section laid out as a table (owner's pick "A"): one row per axis (Pan X, Pan Y, Zoom Z, Tilt Rx, Roll Ry, Twist Rz) with a live deflection bar, a Reverse tick, the speed at full deflection and a Linear / Progressive / Degressive curve. A switch above the table picks the speed scale; a small graph shows the three curves.
 **Acceptance**: Reversing Pan X makes the model move the other way; a progressive curve moves slower near the centre and the same at full deflection; settings survive a relaunch.
 
+### User Story 5 — Axis actions (P1, added 2026-11-30)
+In the 3D mouse table, an Action dropdown per physical axis picks what the axis does: Move right, Move up, Move forward (camera along its local right, up and forward vectors), Pitch, Yaw, Roll, or None. Defaults: X → Move right, Y → Move forward (pushing the cap away moves the camera forward), Z → Move up (lifting the cap moves the camera up), Rx → Pitch, Ry → Roll, Rz → Yaw.
+**Acceptance**: Lifting the cap raises the camera; pushing it away moves the camera forward; choosing Yaw for Z turns the view instead.
+
 ### Edge Cases
 - No device, no driver, or macOS refuses access: the app starts and works as before; nothing is shown.
 - Device plugged in or out while the app runs: picked up within about 2 s; unplugging stops all motion.
@@ -47,6 +51,10 @@ Martin opens Settings (⌘, or the gear at the end of the mode pill) and tunes t
 - **FR-013** Curves on the dead-zoned deflection x (sign kept): linear y = x, progressive y = x², degressive y = √x.
 - **FR-014** Game mode: translation m/s is a full-size person's speed; the walker, sized to the model, moves proportionally.
 - **FR-015** Settings persist across launches; missing or unreadable values fall back to defaults that match the previous fixed behaviour.
+
+- **FR-016** Each physical axis maps to one action; several axes may share an action (their motion adds up). The speed unit follows the action (m/s for moves, °/s for turns); switching between a move and a turn resets that axis' speed to the action's default.
+- **FR-017** Moves are camera-relative: in Orbit and Turntable, Move right/up slides the camera, Move forward dollies towards the target; in Game, Move right/forward walks and Move up jumps when lifted past half deflection. Roll does nothing in Turntable and Game.
+- **FR-018** Settings saved before actions existed are not migrated: they fall back to the new defaults once.
 
 ## Success Criteria
 - **SC-001** Report parsing tests (vendored from SolidCraft) and mapping/dead-zone unit tests pass.
