@@ -1,0 +1,11 @@
+[package]
+name = "vitrine-space-mouse"
+description = "3D mouse HID report descriptors and reports, vendored from SolidCraft"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
