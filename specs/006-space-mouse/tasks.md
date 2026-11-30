@@ -8,3 +8,11 @@
 ## Fix after first hardware test (SpaceMouse Wireless BT, 3DxWare running)
 - [x] T-fix Direct HID open failed with "exclusive access and device already open": 3DxWare holds the device. Vendored SolidCraft's `threedx-client` (3DxWare client API, loaded with dlopen) as `crates/threedx-client`; the reader registers with the driver first and falls back to HID only without it. Unregisters on quit. Probe: registration OK, `DeviceAdded` received.
 - [x] T-fix2 In the signed bundle the framework still failed to load (NotInstalled): the hardened runtime's library validation refuses 3Dconnexion-signed code. Added `com.apple.security.cs.disable-library-validation` (as SolidCraft does). Verified with a temporary event log: driver connects, axes and buttons stream while the cap moves.
+
+## Extension: axis settings (User Story 4)
+- [ ] T020 Settings model, curves, units + tests (FR-010..013)
+- [ ] T021 Camera slide/dolly + tests
+- [ ] T022 Physics walker speed from m/s + test (FR-014)
+- [ ] T023 Cap mapping uses settings
+- [ ] T024 Settings window (table, live bars, curve graph), ⌘, and gear
+- [ ] T025 Persistence (FR-015); bundle, check in the app
