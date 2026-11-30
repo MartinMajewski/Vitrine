@@ -17,3 +17,9 @@
 - [x] T024 Settings window (table, live bars, curve graph), ⌘, and gear
 - [x] T025 Persistence (FR-015); bundle, check in the app
 - Checked in the app: Settings opens with ⌘, and the mode-pill button; live bars follow the real cap; settings survive a relaunch. The gear glyph is missing from the font, so the button reads "Settings".
+
+## Extension: axis actions (User Story 5)
+- [ ] T030 Action per axis, natural axis directions, per-frame motion + tests (FR-016, FR-017)
+- [ ] T031 Orbit, turntable and game use the motion
+- [ ] T032 Action dropdown in the Settings table; new storage key (FR-018)
+- [ ] T033 Bundle, check in the app
