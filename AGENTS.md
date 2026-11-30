@@ -8,6 +8,7 @@ Vitrine is a native macOS 3D model viewer in Rust (egui/eframe 0.37 + wgpu 30). 
 - `plugins/` — format plug-ins, each a `wasm32-wasip2` component
 - `wit/format.wit` — the plug-in contract
 - `specs/NNN-*/` — Spec Kit artefacts per feature
+- `samples/` — test models to open by hand (see its README)
 - `assets/design-tokens.json` — copy of the corporate design tokens (see Constitution V)
 - `scripts/bundle.sh` — builds `dist/Vitrine.app`
 
@@ -32,3 +33,4 @@ scripts/bundle.sh                         # release build + .app in dist/
 9. Commit messages: `<type>(NNN): summary` with types `spec|plan|tasks|feat|fix|docs|chore`.
 10. The app bundle needs `com.apple.security.cs.allow-unsigned-executable-memory` (wasmtime compiles plug-ins at run time); without it macOS kills the signed app. Always test the bundle with `open dist/Vitrine.app`, not just `target/release/vitrine`.
 11. Quit the app with `osascript -e 'tell application id "net.martinmajewski.vitrine" to quit'`; killing it makes macOS ask to "reopen windows" on the next launch.
+12. Every test model you make or use by hand goes into `samples/` with a line in `samples/README.md`, so the owner can open it later.
