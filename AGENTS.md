@@ -30,3 +30,5 @@ scripts/bundle.sh                         # release build + .app in dist/
 7. No secrets in git. Meshy key → Keychain. Signing identity → `VITRINE_SIGN_ID` env.
 8. Reused SolidCraft code (Apache-2.0/MIT) keeps its licence header and is listed in `NOTICE`.
 9. Commit messages: `<type>(NNN): summary` with types `spec|plan|tasks|feat|fix|docs|chore`.
+10. The app bundle needs `com.apple.security.cs.allow-unsigned-executable-memory` (wasmtime compiles plug-ins at run time); without it macOS kills the signed app. Always test the bundle with `open dist/Vitrine.app`, not just `target/release/vitrine`.
+11. Quit the app with `osascript -e 'tell application id "net.martinmajewski.vitrine" to quit'`; killing it makes macOS ask to "reopen windows" on the next launch.

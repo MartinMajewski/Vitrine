@@ -11,5 +11,8 @@ workspace = true
 [dependencies]
 vitrine-theme.workspace = true
 vitrine-render.workspace = true
+vitrine-scene.workspace = true
+vitrine-plugin-host.workspace = true
 eframe.workspace = true
 glam.workspace = true
+rfd = "0.18"

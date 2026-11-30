@@ -77,7 +77,7 @@ impl Mesh {
     pub fn validate(&self) -> Result<(), String> {
         let n = self.vertex_count();
         let bad = |what: &str| Err(format!("mesh '{}': {what}", self.name));
-        if self.positions.len() % 3 != 0 {
+        if !self.positions.len().is_multiple_of(3) {
             return bad("positions not a multiple of 3");
         }
         for (len, per, what) in [
@@ -90,10 +90,12 @@ impl Mesh {
             }
         }
         if self.indices.is_empty() {
-            if n % 3 != 0 {
+            if !n.is_multiple_of(3) {
                 return bad("vertex count not a multiple of 3");
             }
-        } else if self.indices.len() % 3 != 0 || self.indices.iter().any(|&i| i as usize >= n) {
+        } else if !self.indices.len().is_multiple_of(3)
+            || self.indices.iter().any(|&i| i as usize >= n)
+        {
             return bad("indices out of range or not a multiple of 3");
         }
         Ok(())
@@ -211,7 +213,7 @@ impl Scene {
     pub fn bounds(&self) -> Option<(Vec3, Vec3)> {
         let mut b: Option<(Vec3, Vec3)> = None;
         for p in self.placed() {
-            for v in p.mesh.positions.chunks_exact(3) {
+            for v in p.mesh.positions.as_chunks::<3>().0 {
                 let w = p.world.transform_point3(Vec3::from_slice(v));
                 b = Some(b.map_or((w, w), |(lo, hi)| (lo.min(w), hi.max(w))));
             }

@@ -57,3 +57,49 @@ fn unknown_extension() {
     let e = host().import(b"", "model.xyz").unwrap_err();
     assert_eq!(e, "No plug-in opens .xyz files");
 }
+
+/// SC-001. Run with `cargo test --release -p vitrine-plugin-host -- --ignored`.
+#[test]
+#[ignore = "timing; run in release"]
+fn million_triangles_import_under_3s() {
+    use vitrine_scene::{Mesh, Node, Scene};
+    // A 1000 x 500 quad grid = 1,000,000 triangles.
+    let (w, h) = (1001u32, 501u32);
+    let positions = (0..h)
+        .flat_map(|y| (0..w).flat_map(move |x| [x as f32, y as f32, ((x * y) % 7) as f32]))
+        .collect();
+    let indices = (0..h - 1)
+        .flat_map(|y| {
+            (0..w - 1).flat_map(move |x| {
+                let i = y * w + x;
+                [i, i + 1, i + w, i + 1, i + w + 1, i + w]
+            })
+        })
+        .collect();
+    let scene = Scene {
+        name: "big".into(),
+        unit_meters: 0.001,
+        roots: vec![0],
+        nodes: vec![Node {
+            name: "big".into(),
+            transform: glam::Mat4::IDENTITY,
+            meshes: vec![0],
+            children: vec![],
+        }],
+        meshes: vec![Mesh {
+            positions,
+            indices,
+            ..Default::default()
+        }],
+        materials: vec![],
+        textures: vec![],
+    };
+    let h = host();
+    let bytes = h.export(&scene, "stl").unwrap();
+    let start = std::time::Instant::now();
+    let back = h.import(&bytes, "big.stl").unwrap();
+    let took = start.elapsed();
+    assert_eq!(back.triangle_count(), 1_000_000);
+    eprintln!("1M-triangle STL import: {took:?}");
+    assert!(took.as_secs_f32() < 3.0, "took {took:?}");
+}

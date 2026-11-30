@@ -24,8 +24,14 @@ fn main() {
     // The outer build's settings are for the host, not for wasm.
     for (key, _) in env::vars() {
         if key.starts_with("CARGO_") && key != "CARGO_HOME"
-            || key == "RUSTFLAGS"
-            || key == "RUSTC_WRAPPER"
+            || matches!(
+                key.as_str(),
+                "RUSTFLAGS"
+                    | "RUSTC_WRAPPER"
+                    | "RUSTC_WORKSPACE_WRAPPER"
+                    | "CLIPPY_ARGS"
+                    | "CLIPPY_CONF_DIR"
+            )
         {
             cmd.env_remove(key);
         }

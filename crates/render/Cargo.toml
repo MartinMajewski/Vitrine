@@ -9,6 +9,7 @@ license.workspace = true
 workspace = true
 
 [dependencies]
+vitrine-scene.workspace = true
 eframe.workspace = true
 glam.workspace = true
 bytemuck.workspace = true

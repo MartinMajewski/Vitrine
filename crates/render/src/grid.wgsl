@@ -1,5 +1,7 @@
 // Infinite ground grid on z = 0 (Z-up, millimetres), drawn as one full-screen triangle.
+// It writes the plane's depth, so geometry below the ground is hidden.
 struct Uniforms {
+    view_proj: mat4x4<f32>,
     inv_view_proj: mat4x4<f32>,
     eye: vec4<f32>,
     bg: vec4<f32>,
@@ -13,6 +15,11 @@ struct Uniforms {
 struct VOut {
     @builtin(position) pos: vec4<f32>,
     @location(0) ndc: vec2<f32>,
+};
+
+struct FOut {
+    @location(0) color: vec4<f32>,
+    @builtin(frag_depth) depth: f32,
 };
 
 @vertex
@@ -41,7 +48,7 @@ fn axis(c: f32) -> f32 {
 }
 
 @fragment
-fn fs(in: VOut) -> @location(0) vec4<f32> {
+fn fs(in: VOut) -> FOut {
     let near = unproject(in.ndc, 0.0);
     let far = unproject(in.ndc, 1.0);
     let dir = far - near;
@@ -54,9 +61,9 @@ fn fs(in: VOut) -> @location(0) vec4<f32> {
     let ax = axis(p.y);
     let ay = axis(p.x);
 
-    let hit = select(0.0, 1.0, t > 0.0);
+    let hit = t > 0.0 && t < 1.0;
     let reach = max(4000.0, abs(u.eye.z) * 60.0);
-    let fade = hit * (1.0 - smoothstep(0.25 * reach, reach, distance(p.xy, u.eye.xy)))
+    let fade = select(0.0, 1.0, hit) * (1.0 - smoothstep(0.25 * reach, reach, distance(p.xy, u.eye.xy)))
         * smoothstep(0.0, 0.08, abs(normalize(dir).z));
 
     var c = u.bg.rgb;
@@ -64,5 +71,10 @@ fn fs(in: VOut) -> @location(0) vec4<f32> {
     c = mix(c, u.major.rgb, major * u.major.a * fade);
     c = mix(c, u.axis_x.rgb, ax * fade);
     c = mix(c, u.axis_y.rgb, ay * fade);
-    return vec4<f32>(c, 1.0);
+
+    let clip = u.view_proj * vec4<f32>(p, 1.0);
+    var out: FOut;
+    out.color = vec4<f32>(c, 1.0);
+    out.depth = select(1.0, clamp(clip.z / clip.w, 0.0, 1.0), hit);
+    return out;
 }

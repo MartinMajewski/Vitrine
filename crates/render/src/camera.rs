@@ -63,6 +63,14 @@ impl OrbitCamera {
         self.target += (-delta.x * right + delta.y * up) * per_point;
     }
 
+    /// Looks at the box from the current direction so all of it fits.
+    pub fn frame(&mut self, lo: Vec3, hi: Vec3) {
+        self.target = (lo + hi) * 0.5;
+        let radius = ((hi - lo).length() * 0.5).max(MIN_DISTANCE);
+        self.distance =
+            (radius / (self.fov_y * 0.5).sin() * 1.15).clamp(MIN_DISTANCE, MAX_DISTANCE);
+    }
+
     /// Scroll delta in points; positive zooms in.
     pub fn zoom(&mut self, scroll: f32) {
         self.distance = (self.distance * (-scroll * 0.002).exp()).clamp(MIN_DISTANCE, MAX_DISTANCE);
@@ -93,6 +101,16 @@ mod tests {
         assert_eq!(c.pitch, MAX_PITCH);
         c.orbit(Vec2::new(0.0, -1e6));
         assert_eq!(c.pitch, -MAX_PITCH);
+    }
+
+    #[test]
+    fn frame_fits_box() {
+        let mut c = OrbitCamera::default();
+        c.frame(Vec3::ZERO, Vec3::splat(100.0));
+        assert_eq!(c.target, Vec3::splat(50.0));
+        // The bounding sphere fits in the vertical field of view.
+        let radius = Vec3::splat(100.0).length() * 0.5;
+        assert!(radius / c.distance <= (c.fov_y * 0.5).sin());
     }
 
     #[test]
