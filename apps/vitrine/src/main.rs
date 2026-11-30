@@ -19,6 +19,22 @@ const OPEN: KeyboardShortcut = KeyboardShortcut::new(Modifiers::COMMAND, Key::O)
 const EXPORT: KeyboardShortcut =
     KeyboardShortcut::new(Modifiers::COMMAND.plus(Modifiers::SHIFT), Key::S);
 
+/// egui's default device, plus line drawing for wireframe when the GPU has it (Metal does).
+fn wireframe_capable_wgpu() -> eframe::egui_wgpu::WgpuConfiguration {
+    use eframe::egui_wgpu::{WgpuSetup, WgpuSetupCreateNew, wgpu};
+    let mut setup = WgpuSetupCreateNew::without_display_handle();
+    let base = setup.device_descriptor.clone();
+    setup.device_descriptor = std::sync::Arc::new(move |adapter| {
+        let mut desc = base(adapter);
+        desc.required_features |= adapter.features() & wgpu::Features::POLYGON_MODE_LINE;
+        desc
+    });
+    eframe::egui_wgpu::WgpuConfiguration {
+        wgpu_setup: WgpuSetup::CreateNew(setup),
+        ..Default::default()
+    }
+}
+
 fn main() -> eframe::Result {
     let options = eframe::NativeOptions {
         viewport: egui::ViewportBuilder::default()
@@ -27,6 +43,7 @@ fn main() -> eframe::Result {
             .with_min_inner_size([800.0, 500.0])
             .with_drag_and_drop(true),
         renderer: eframe::Renderer::Wgpu,
+        wgpu_options: wireframe_capable_wgpu(),
         ..Default::default()
     };
     eframe::run_native(
@@ -38,7 +55,11 @@ fn main() -> eframe::Result {
 
 /// Result of a background job.
 enum Done {
-    Loaded(Box<Scene>, String),
+    Loaded(
+        Box<Scene>,
+        String,
+        Vec<Option<vitrine_render::DecodedTexture>>,
+    ),
     Saved(String),
     Failed(String),
 }
@@ -49,6 +70,8 @@ struct App {
     nav: Navigation,
     tree: scene_tree::SceneTree,
     lighting: vitrine_render::Lighting,
+    display: vitrine_render::Display,
+    wireframe_supported: bool,
     colors: Colors,
     scene: Option<(Scene, String, usize)>,
     job: Option<(String, Receiver<Done>)>,
@@ -75,12 +98,20 @@ impl App {
             .clone()
             .expect("eframe runs with the wgpu renderer");
         ViewportRenderer::install(&render_state);
+        let wireframe_supported = render_state
+            .renderer
+            .read()
+            .callback_resources
+            .get::<ViewportRenderer>()
+            .is_some_and(ViewportRenderer::supports_wireframe);
         let mut app = Self {
             render_state,
             host: PluginHost::with_builtins(),
             nav: Navigation::new(),
             tree: scene_tree::SceneTree::new(),
             lighting: vitrine_render::Lighting::default(),
+            display: vitrine_render::Display::Textured,
+            wireframe_supported,
             colors: Colors {
                 bg: rgba(color("viewport.background")),
                 grid_minor: rgba(color("viewport.grid-minor")),
@@ -89,6 +120,7 @@ impl App {
                 axis_y: rgba(color("viewport.axis-y")),
                 model: rgba(color("viewport.model")),
                 ground: rgba(color("viewport.ground")),
+                wireframe: rgba(color("viewport.wireframe")),
             },
             scene: None,
             job: None,
@@ -136,7 +168,10 @@ impl App {
             let done = match std::fs::read(&path) {
                 Err(e) => Done::Failed(format!("Can't read {}: {e}", file_name(&path))),
                 Ok(bytes) => match host.import(&bytes, &file_name(&path), path.parent()) {
-                    Ok(scene) => Done::Loaded(Box::new(scene), file_name(&path)),
+                    Ok(scene) => {
+                        let textures = vitrine_render::decode_textures(&scene);
+                        Done::Loaded(Box::new(scene), file_name(&path), textures)
+                    }
                     Err(e) => Done::Failed(e),
                 },
             };
@@ -187,8 +222,13 @@ impl App {
         };
         self.job = None;
         match done {
-            Done::Loaded(scene, name) => {
-                ViewportRenderer::set_scene(&self.render_state, &scene, self.colors.model);
+            Done::Loaded(scene, name, textures) => {
+                ViewportRenderer::set_scene(
+                    &self.render_state,
+                    &scene,
+                    &textures,
+                    self.colors.model,
+                );
                 self.nav.set_scene(&scene);
                 self.tree = scene_tree::SceneTree::new();
                 let tris = scene.triangle_count();
@@ -224,6 +264,7 @@ impl App {
             model: v.model,
             colors: self.colors,
             lighting: self.lighting.clone(),
+            display: self.display,
             focus: self.nav.focus(),
             size_px: {
                 let px = rect.size() * ui.ctx().pixels_per_point();
@@ -303,7 +344,14 @@ impl App {
             .anchor(Align2::RIGHT_TOP, [-12.0, 12.0])
             .default_width(260.0)
             .resizable(false)
-            .show(ctx, |ui| look::ui(ui, &mut self.lighting));
+            .show(ctx, |ui| {
+                look::ui(
+                    ui,
+                    &mut self.lighting,
+                    &mut self.display,
+                    self.wireframe_supported,
+                )
+            });
     }
 
     fn status(&self, ctx: &egui::Context) {

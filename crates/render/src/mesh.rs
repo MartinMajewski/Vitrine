@@ -1,11 +1,43 @@
 use eframe::wgpu::{self, util::DeviceExt};
-use vitrine_scene::Scene;
+use vitrine_scene::{AlphaMode, Scene};
+
+/// A texture decoded to RGBA8 with its mip chain (level 0 first). Decode off the UI thread.
+pub struct DecodedTexture {
+    pub size: [u32; 2],
+    pub mips: Vec<Vec<u8>>,
+}
+
+/// Decodes every texture in the scene. Bytes come from plug-ins, so they are untrusted:
+/// `image`'s default limits cap the allocation; failures leave that texture out.
+pub fn decode_textures(scene: &Scene) -> Vec<Option<DecodedTexture>> {
+    scene
+        .textures
+        .iter()
+        .map(|t| {
+            let mut img = image::load_from_memory(&t.data).ok()?.to_rgba8();
+            let size = [img.width(), img.height()];
+            let mut mips = vec![img.as_raw().clone()];
+            while img.width() > 1 || img.height() > 1 {
+                img = image::imageops::resize(
+                    &img,
+                    (img.width() / 2).max(1),
+                    (img.height() / 2).max(1),
+                    image::imageops::FilterType::Triangle,
+                );
+                mips.push(img.as_raw().clone());
+            }
+            Some(DecodedTexture { size, mips })
+        })
+        .collect()
+}
 
 struct GpuMesh {
-    vertices: wgpu::Buffer,
+    /// Position, normal, uv, colour.
+    vertices: [wgpu::Buffer; 4],
     indices: wgpu::Buffer,
     index_count: u32,
-    part: wgpu::BindGroup,
+    material: wgpu::BindGroup,
+    blend: bool,
 }
 
 /// The scene's meshes on the GPU, positions in file world space (mm).
@@ -14,84 +46,312 @@ pub(crate) struct Meshes {
     meshes: Vec<GpuMesh>,
 }
 
-pub(crate) const VERTEX_LAYOUT: wgpu::VertexBufferLayout<'static> = wgpu::VertexBufferLayout {
-    array_stride: 12,
-    step_mode: wgpu::VertexStepMode::Vertex,
-    attributes: &wgpu::vertex_attr_array![0 => Float32x3],
-};
+const fn layout(
+    stride: u64,
+    attributes: &'static [wgpu::VertexAttribute],
+) -> wgpu::VertexBufferLayout<'static> {
+    wgpu::VertexBufferLayout {
+        array_stride: stride,
+        step_mode: wgpu::VertexStepMode::Vertex,
+        attributes,
+    }
+}
+
+pub(crate) const POSITION_LAYOUT: wgpu::VertexBufferLayout<'static> =
+    layout(12, &wgpu::vertex_attr_array![0 => Float32x3]);
+/// Position, normal, uv, colour: one buffer each, so missing attributes cost one default buffer.
+pub(crate) const MESH_LAYOUTS: [wgpu::VertexBufferLayout<'static>; 4] = [
+    POSITION_LAYOUT,
+    layout(12, &wgpu::vertex_attr_array![1 => Float32x3]),
+    layout(8, &wgpu::vertex_attr_array![2 => Float32x2]),
+    layout(16, &wgpu::vertex_attr_array![3 => Float32x4]),
+];
+
+/// Bind group layout of one part: uniform, five textures, sampler.
+pub(crate) fn material_layout(device: &wgpu::Device) -> wgpu::BindGroupLayout {
+    let tex = |binding| wgpu::BindGroupLayoutEntry {
+        binding,
+        visibility: wgpu::ShaderStages::FRAGMENT,
+        ty: wgpu::BindingType::Texture {
+            sample_type: wgpu::TextureSampleType::Float { filterable: true },
+            view_dimension: wgpu::TextureViewDimension::D2,
+            multisampled: false,
+        },
+        count: None,
+    };
+    device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
+        label: Some("material"),
+        entries: &[
+            wgpu::BindGroupLayoutEntry {
+                binding: 0,
+                visibility: wgpu::ShaderStages::FRAGMENT,
+                ty: wgpu::BindingType::Buffer {
+                    ty: wgpu::BufferBindingType::Uniform,
+                    has_dynamic_offset: false,
+                    min_binding_size: None,
+                },
+                count: None,
+            },
+            tex(1),
+            tex(2),
+            tex(3),
+            tex(4),
+            tex(5),
+            wgpu::BindGroupLayoutEntry {
+                binding: 6,
+                visibility: wgpu::ShaderStages::FRAGMENT,
+                ty: wgpu::BindingType::Sampler(wgpu::SamplerBindingType::Filtering),
+                count: None,
+            },
+        ],
+    })
+}
+
+fn upload_texture(device: &wgpu::Device, queue: &wgpu::Queue, t: &DecodedTexture) -> wgpu::Texture {
+    let texture = device.create_texture(&wgpu::TextureDescriptor {
+        label: Some("material texture"),
+        size: wgpu::Extent3d {
+            width: t.size[0],
+            height: t.size[1],
+            depth_or_array_layers: 1,
+        },
+        mip_level_count: t.mips.len() as u32,
+        sample_count: 1,
+        dimension: wgpu::TextureDimension::D2,
+        format: wgpu::TextureFormat::Rgba8Unorm,
+        usage: wgpu::TextureUsages::TEXTURE_BINDING | wgpu::TextureUsages::COPY_DST,
+        // Colour maps are read through an sRGB view, data maps (normal, roughness) linearly.
+        view_formats: &[wgpu::TextureFormat::Rgba8UnormSrgb],
+    });
+    for (level, data) in t.mips.iter().enumerate() {
+        let (w, h) = ((t.size[0] >> level).max(1), (t.size[1] >> level).max(1));
+        queue.write_texture(
+            wgpu::TexelCopyTextureInfo {
+                texture: &texture,
+                mip_level: level as u32,
+                origin: wgpu::Origin3d::ZERO,
+                aspect: wgpu::TextureAspect::All,
+            },
+            data,
+            wgpu::TexelCopyBufferLayout {
+                offset: 0,
+                bytes_per_row: Some(w * 4),
+                rows_per_image: None,
+            },
+            wgpu::Extent3d {
+                width: w,
+                height: h,
+                depth_or_array_layers: 1,
+            },
+        );
+    }
+    texture
+}
+
+fn view(texture: &wgpu::Texture, srgb: bool) -> wgpu::TextureView {
+    texture.create_view(&wgpu::TextureViewDescriptor {
+        format: Some(if srgb {
+            wgpu::TextureFormat::Rgba8UnormSrgb
+        } else {
+            wgpu::TextureFormat::Rgba8Unorm
+        }),
+        ..Default::default()
+    })
+}
 
 impl Meshes {
     /// `default_color` is linear RGBA for parts without a material.
     pub fn upload(
         device: &wgpu::Device,
-        part_layout: &wgpu::BindGroupLayout,
+        queue: &wgpu::Queue,
+        layout: &wgpu::BindGroupLayout,
         scene: &Scene,
+        textures: &[Option<DecodedTexture>],
         default_color: [f32; 4],
     ) -> Self {
+        let white = upload_texture(
+            device,
+            queue,
+            &DecodedTexture {
+                size: [1, 1],
+                mips: vec![vec![255; 4]],
+            },
+        );
+        let gpu_textures: Vec<Option<wgpu::Texture>> = textures
+            .iter()
+            .map(|t| t.as_ref().map(|t| upload_texture(device, queue, t)))
+            .collect();
+        let sampler = device.create_sampler(&wgpu::SamplerDescriptor {
+            label: Some("material"),
+            address_mode_u: wgpu::AddressMode::Repeat,
+            address_mode_v: wgpu::AddressMode::Repeat,
+            mag_filter: wgpu::FilterMode::Linear,
+            min_filter: wgpu::FilterMode::Linear,
+            mipmap_filter: wgpu::MipmapFilterMode::Linear,
+            anisotropy_clamp: 8,
+            ..Default::default()
+        });
+        let buffer = |label, contents: &[u8], usage| {
+            device.create_buffer_init(&wgpu::util::BufferInitDescriptor {
+                label: Some(label),
+                contents,
+                usage,
+            })
+        };
         let meshes = scene
             .placed()
             .into_iter()
             .filter(|p| p.mesh.triangle_count() > 0)
             .map(|p| {
-                let world: Vec<f32> = p
-                    .mesh
+                let m = p.mesh;
+                let n = m.vertex_count();
+                let normal_matrix = glam::Mat3::from_mat4(p.world).inverse().transpose();
+                let world: Vec<f32> = m
                     .positions
                     .as_chunks::<3>()
                     .0
                     .iter()
                     .flat_map(|v| {
                         p.world
-                            .transform_point3(glam::Vec3::from_slice(v))
+                            .transform_point3(glam::Vec3::from_array(*v))
                             .to_array()
                     })
                     .collect();
-                let indices: Vec<u32> = if p.mesh.indices.is_empty() {
-                    (0..p.mesh.vertex_count() as u32).collect()
+                let normals: Vec<f32> = if m.normals.is_empty() {
+                    vec![0.0; n * 3]
                 } else {
-                    p.mesh.indices.clone()
+                    m.normals
+                        .as_chunks::<3>()
+                        .0
+                        .iter()
+                        .flat_map(|v| {
+                            (normal_matrix * glam::Vec3::from_array(*v))
+                                .normalize_or_zero()
+                                .to_array()
+                        })
+                        .collect()
                 };
-                let material = p
-                    .mesh
-                    .material
-                    .and_then(|m| scene.materials.get(m as usize));
+                let uvs = if m.uvs.is_empty() {
+                    vec![0.0; n * 2]
+                } else {
+                    m.uvs.clone()
+                };
+                let colors = if m.colors.is_empty() {
+                    vec![1.0; n * 4]
+                } else {
+                    m.colors.clone()
+                };
+                let indices: Vec<u32> = if m.indices.is_empty() {
+                    (0..n as u32).collect()
+                } else {
+                    m.indices.clone()
+                };
+
+                let material = m.material.and_then(|i| scene.materials.get(i as usize));
+                let tex =
+                    |slot: Option<u32>| slot.and_then(|t| gpu_textures.get(t as usize)?.as_ref());
                 let color = material.map_or(default_color, |m| m.base_color);
-                let (metallic, roughness) =
-                    material.map_or((0.0, 0.55), |m| (m.metallic, m.roughness));
-                let part = [
-                    color[0], color[1], color[2], color[3], metallic, roughness, 0.0, 0.0,
+                let (metallic, roughness, cutoff, mode) =
+                    material.map_or((0.0, 0.55, 0.5, 0.0), |m| {
+                        (
+                            m.metallic,
+                            m.roughness,
+                            m.alpha_cutoff,
+                            match m.alpha_mode {
+                                AlphaMode::Opaque => 0.0,
+                                AlphaMode::Mask => 1.0,
+                                AlphaMode::Blend => 2.0,
+                            },
+                        )
+                    });
+                let has_uv = !m.uvs.is_empty();
+                let normal_map = material
+                    .and_then(|m| tex(m.normal_texture))
+                    .filter(|_| has_uv && !m.normals.is_empty());
+                let emissive = material.map_or([0.0; 3], |m| m.emissive);
+                let part: [f32; 16] = [
+                    color[0],
+                    color[1],
+                    color[2],
+                    color[3],
+                    metallic,
+                    roughness,
+                    cutoff,
+                    mode,
+                    !m.normals.is_empty() as u8 as f32,
+                    has_uv as u8 as f32,
+                    normal_map.is_some() as u8 as f32,
+                    0.0,
+                    emissive[0],
+                    emissive[1],
+                    emissive[2],
+                    0.0,
                 ];
-                let buffer = |label, contents: &[u8], usage| {
-                    device.create_buffer_init(&wgpu::util::BufferInitDescriptor {
-                        label: Some(label),
-                        contents,
-                        usage,
-                    })
-                };
                 let part_buf = buffer(
                     "part",
                     bytemuck::cast_slice(&part),
                     wgpu::BufferUsages::UNIFORM,
                 );
-                GpuMesh {
-                    vertices: buffer(
-                        "vertices",
-                        bytemuck::cast_slice(&world),
-                        wgpu::BufferUsages::VERTEX,
+                let slot = |t: Option<&wgpu::Texture>, srgb| {
+                    view(t.filter(|_| has_uv).unwrap_or(&white), srgb)
+                };
+                let views = [
+                    slot(material.and_then(|m| tex(m.base_color_texture)), true),
+                    slot(
+                        material.and_then(|m| tex(m.metallic_roughness_texture)),
+                        false,
                     ),
+                    slot(normal_map, false),
+                    slot(material.and_then(|m| tex(m.occlusion_texture)), false),
+                    slot(material.and_then(|m| tex(m.emissive_texture)), true),
+                ];
+                let mut entries = vec![wgpu::BindGroupEntry {
+                    binding: 0,
+                    resource: part_buf.as_entire_binding(),
+                }];
+                entries.extend(views.iter().enumerate().map(|(i, v)| wgpu::BindGroupEntry {
+                    binding: i as u32 + 1,
+                    resource: wgpu::BindingResource::TextureView(v),
+                }));
+                entries.push(wgpu::BindGroupEntry {
+                    binding: 6,
+                    resource: wgpu::BindingResource::Sampler(&sampler),
+                });
+                GpuMesh {
+                    vertices: [
+                        buffer(
+                            "positions",
+                            bytemuck::cast_slice(&world),
+                            wgpu::BufferUsages::VERTEX,
+                        ),
+                        buffer(
+                            "normals",
+                            bytemuck::cast_slice(&normals),
+                            wgpu::BufferUsages::VERTEX,
+                        ),
+                        buffer(
+                            "uvs",
+                            bytemuck::cast_slice(&uvs),
+                            wgpu::BufferUsages::VERTEX,
+                        ),
+                        buffer(
+                            "colours",
+                            bytemuck::cast_slice(&colors),
+                            wgpu::BufferUsages::VERTEX,
+                        ),
+                    ],
                     indices: buffer(
                         "indices",
                         bytemuck::cast_slice(&indices),
                         wgpu::BufferUsages::INDEX,
                     ),
                     index_count: indices.len() as u32,
-                    part: device.create_bind_group(&wgpu::BindGroupDescriptor {
-                        label: Some("part"),
-                        layout: part_layout,
-                        entries: &[wgpu::BindGroupEntry {
-                            binding: 0,
-                            resource: part_buf.as_entire_binding(),
-                        }],
+                    material: device.create_bind_group(&wgpu::BindGroupDescriptor {
+                        label: Some("material"),
+                        layout,
+                        entries: &entries,
                     }),
+                    blend: mode == 2.0,
                 }
             })
             .collect();
@@ -102,13 +362,26 @@ impl Meshes {
         self.meshes.is_empty()
     }
 
-    /// Draws every mesh; `part_group` is the bind group slot of the part uniform, if the pipeline uses it.
-    pub fn draw(&self, pass: &mut wgpu::RenderPass<'_>, part_group: Option<u32>) {
+    pub fn has_blended(&self) -> bool {
+        self.meshes.iter().any(|m| m.blend)
+    }
+
+    /// Positions only, every mesh (shadow pass).
+    pub fn draw_positions(&self, pass: &mut wgpu::RenderPass<'_>) {
         for m in &self.meshes {
-            if let Some(g) = part_group {
-                pass.set_bind_group(g, &m.part, &[]);
+            pass.set_vertex_buffer(0, m.vertices[0].slice(..));
+            pass.set_index_buffer(m.indices.slice(..), wgpu::IndexFormat::Uint32);
+            pass.draw_indexed(0..m.index_count, 0, 0..1);
+        }
+    }
+
+    /// Full attributes and material at `group`; `blended` picks the opaque/mask or the blended meshes.
+    pub fn draw(&self, pass: &mut wgpu::RenderPass<'_>, group: u32, blended: bool) {
+        for m in self.meshes.iter().filter(|m| m.blend == blended) {
+            pass.set_bind_group(group, &m.material, &[]);
+            for (slot, b) in m.vertices.iter().enumerate() {
+                pass.set_vertex_buffer(slot as u32, b.slice(..));
             }
-            pass.set_vertex_buffer(0, m.vertices.slice(..));
             pass.set_index_buffer(m.indices.slice(..), wgpu::IndexFormat::Uint32);
             pass.draw_indexed(0..m.index_count, 0, 0..1);
         }
