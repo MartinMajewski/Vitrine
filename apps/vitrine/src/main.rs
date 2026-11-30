@@ -19,6 +19,8 @@ mod settings;
 
 /// v2: axes carry an action (006 User Story 5); v1 settings fall back to the defaults once.
 const CAP_SETTINGS_KEY: &str = "cap_settings.v2";
+const DISABLED_PLUGINS_KEY: &str = "plugins.disabled.v1";
+const STATS_KEY: &str = "stats.v1";
 
 const OPEN: KeyboardShortcut = KeyboardShortcut::new(Modifiers::COMMAND, Key::O);
 const SETTINGS: KeyboardShortcut = KeyboardShortcut::new(Modifiers::COMMAND, Key::Comma);
@@ -78,6 +80,10 @@ struct App {
     host: Result<PluginHost, String>,
     nav: Navigation,
     settings_open: bool,
+    plugin_notes: Vec<String>,
+    stats: bool,
+    /// Vertices, parts and textures of the open model.
+    model_stats: [usize; 3],
     tree: scene_tree::SceneTree,
     lighting: vitrine_render::Lighting,
     display: vitrine_render::Display,
@@ -119,6 +125,9 @@ impl App {
             host: PluginHost::with_builtins(),
             nav: Navigation::new(),
             settings_open: false,
+            plugin_notes: Vec::new(),
+            stats: false,
+            model_stats: [0; 3],
             tree: scene_tree::SceneTree::new(),
             lighting: vitrine_render::Lighting::default(),
             display: vitrine_render::Display::Textured,
@@ -146,6 +155,25 @@ impl App {
         {
             app.nav.cap_settings = saved;
         }
+        app.stats = cc
+            .storage
+            .and_then(|st| eframe::get_value(st, STATS_KEY))
+            .unwrap_or(false);
+        let disabled: Vec<String> = cc
+            .storage
+            .and_then(|st| eframe::get_value(st, DISABLED_PLUGINS_KEY))
+            .unwrap_or_default();
+        if let Ok(host) = &mut app.host {
+            if let Some(dir) = settings::plugin_dir() {
+                for (path, why) in host.load_dir(&dir) {
+                    app.plugin_notes
+                        .push(format!("Skipped {}: {why}", path.display()));
+                }
+            }
+            for id in &disabled {
+                host.set_enabled(id, false);
+            }
+        }
         if let Some(path) = std::env::args_os().nth(1) {
             app.open(path.into());
         }
@@ -158,6 +186,7 @@ impl App {
         };
         host.plugins()
             .iter()
+            .filter(|p| host.is_enabled(&p.info.id))
             .filter(|p| {
                 if export {
                     p.info.can_export
@@ -258,6 +287,12 @@ impl App {
                 self.nav.set_scene(&scene);
                 self.tree = scene_tree::SceneTree::new();
                 let tris = scene.triangle_count();
+                let placed = scene.placed();
+                self.model_stats = [
+                    placed.iter().map(|p| p.mesh.vertex_count()).sum(),
+                    placed.len(),
+                    scene.textures.len(),
+                ];
                 self.scene = Some((*scene, name, tris));
                 self.message = None;
             }
@@ -404,13 +439,22 @@ impl App {
 
     fn status(&self, ctx: &egui::Context) {
         let dt = ctx.input(|i| i.stable_dt).max(1e-4);
+        let mut text = format!("{:.0} fps", 1.0 / dt);
+        if self.stats {
+            let [verts, parts, textures] = self.model_stats;
+            let tris = self.scene.as_ref().map_or(0, |(_, _, t)| *t);
+            text = format!(
+                "{:.1} ms · {text}\n{tris} triangles · {verts} vertices\n{parts} parts · {textures} textures",
+                dt * 1000.0
+            );
+        }
         egui::Area::new(Id::unique("status"))
             .anchor(Align2::RIGHT_BOTTOM, [-16.0, -16.0])
             .interactable(false)
             .show(ctx, |ui| {
                 ui.add(
                     egui::Label::new(
-                        RichText::new(format!("{:.0} fps", 1.0 / dt))
+                        RichText::new(text)
                             .monospace()
                             .size(11.0)
                             .color(color("ramp.graphite.600")),
@@ -428,6 +472,16 @@ impl eframe::App for App {
 
     fn save(&mut self, storage: &mut dyn eframe::Storage) {
         eframe::set_value(storage, CAP_SETTINGS_KEY, &self.nav.cap_settings);
+        eframe::set_value(storage, STATS_KEY, &self.stats);
+        if let Ok(host) = &self.host {
+            let disabled: Vec<&String> = host
+                .plugins()
+                .iter()
+                .map(|p| &p.info.id)
+                .filter(|id| !host.is_enabled(id))
+                .collect();
+            eframe::set_value(storage, DISABLED_PLUGINS_KEY, &disabled);
+        }
     }
 
     fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
@@ -449,9 +503,14 @@ impl eframe::App for App {
         settings::window(
             &ctx,
             &mut self.settings_open,
-            &mut self.nav.cap_settings,
-            live,
-            connected,
+            settings::Settings {
+                cap: &mut self.nav.cap_settings,
+                live,
+                connected,
+                host: self.host.as_mut().ok(),
+                plugin_notes: &mut self.plugin_notes,
+                stats: &mut self.stats,
+            },
         );
         self.status(&ctx);
     }
