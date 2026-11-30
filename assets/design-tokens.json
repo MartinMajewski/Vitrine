@@ -1,7 +1,7 @@
 {
   "meta": {
     "name": "MartinMajewski.net Design Tokens",
-    "version": "1.1.0",
+    "version": "1.2.0",
     "source": "https://www.martinmajewski.net/styles.css",
     "mode": "dark"
   },
@@ -154,6 +154,10 @@
       "model": {
         "value": "#b8c0c4",
         "desc": "Default material for models without one"
+      },
+      "ground": {
+        "value": "#1d2126",
+        "desc": "Ground plane albedo, so model shadows read on the dark background"
       }
     }
   },

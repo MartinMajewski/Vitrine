@@ -11,6 +11,7 @@ use vitrine_scene::Scene;
 use vitrine_theme::color;
 
 mod gamepad;
+mod look;
 mod navigation;
 mod scene_tree;
 
@@ -26,7 +27,6 @@ fn main() -> eframe::Result {
             .with_min_inner_size([800.0, 500.0])
             .with_drag_and_drop(true),
         renderer: eframe::Renderer::Wgpu,
-        depth_buffer: vitrine_render::DEPTH_BITS,
         ..Default::default()
     };
     eframe::run_native(
@@ -48,6 +48,7 @@ struct App {
     host: Result<PluginHost, String>,
     nav: Navigation,
     tree: scene_tree::SceneTree,
+    lighting: vitrine_render::Lighting,
     colors: Colors,
     scene: Option<(Scene, String, usize)>,
     job: Option<(String, Receiver<Done>)>,
@@ -79,6 +80,7 @@ impl App {
             host: PluginHost::with_builtins(),
             nav: Navigation::new(),
             tree: scene_tree::SceneTree::new(),
+            lighting: vitrine_render::Lighting::default(),
             colors: Colors {
                 bg: rgba(color("viewport.background")),
                 grid_minor: rgba(color("viewport.grid-minor")),
@@ -86,6 +88,7 @@ impl App {
                 axis_x: rgba(color("viewport.axis-x")),
                 axis_y: rgba(color("viewport.axis-y")),
                 model: rgba(color("viewport.model")),
+                ground: rgba(color("viewport.ground")),
             },
             scene: None,
             job: None,
@@ -220,6 +223,12 @@ impl App {
             eye: v.eye,
             model: v.model,
             colors: self.colors,
+            lighting: self.lighting.clone(),
+            focus: self.nav.focus(),
+            size_px: {
+                let px = rect.size() * ui.ctx().pixels_per_point();
+                [px.x.round().max(1.0) as u32, px.y.round().max(1.0) as u32]
+            },
         };
         ui.painter()
             .add(eframe::egui_wgpu::Callback::new_paint_callback(
@@ -294,11 +303,7 @@ impl App {
             .anchor(Align2::RIGHT_TOP, [-12.0, 12.0])
             .default_width(260.0)
             .resizable(false)
-            .show(ctx, |ui| {
-                ui.label(muted(
-                    "Lighting, sky and display modes arrive with features 007 and 008.",
-                ));
-            });
+            .show(ctx, |ui| look::ui(ui, &mut self.lighting));
     }
 
     fn status(&self, ctx: &egui::Context) {

@@ -54,6 +54,15 @@ impl Navigation {
         }
     }
 
+    /// Centre and radius of the model as it sits now, for shadows and AO.
+    pub fn focus(&self) -> (Vec3, f32) {
+        let (lo, hi) = self
+            .bounds
+            .unwrap_or((Vec3::splat(-100.0), Vec3::splat(100.0)));
+        let lift = self.world.model_offset();
+        ((lo + hi) * 0.5 + lift, ((hi - lo).length() * 0.5).max(1.0))
+    }
+
     pub fn set_scene(&mut self, scene: &Scene) {
         self.bounds = scene.bounds();
         let mut vertices = Vec::new();

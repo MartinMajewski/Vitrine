@@ -13,3 +13,6 @@ vitrine-scene.workspace = true
 eframe.workspace = true
 glam.workspace = true
 bytemuck.workspace = true
+
+[dev-dependencies]
+pollster = "0.4"
