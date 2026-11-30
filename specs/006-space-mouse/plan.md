@@ -15,3 +15,9 @@ II: the HID report parser is vendored from SolidCraft (`crates/space-mouse/src/d
 - Reader starts on the first frame, off the UI thread: no startup cost, and it can wake egui when a report arrives.
 - Shared (non-exclusive) open: 3DxWare keeps the device. shortcut: if 3DxWare ever holds it exclusively, nothing moves; add a 3DxWare framework client (as SolidCraft's `threedx-client`) then.
 - macOS access: the hardened runtime has no HID or USB entitlement (`com.apple.security.device.usb` is App Sandbox only, and Vitrine is not sandboxed). Input Monitoring (TCC ListenEvent) guards keyboard-class HID devices; a multi-axis controller interface (usage 0x08) is not one, and there is no Info.plist usage key for it. So `packaging/macos/` is unchanged. A refused open is retried silently.
+
+## Extension: axis settings (User Story 4)
+- `apps/vitrine/src/navigation/cap_settings.rs` — `Curve`, `AxisSettings`, `SpeedScale`, `CapSettings` (serde, defaults = previous constants: per-metre, pan 0.5 m/s, zoom 1.0 m/s, 143 °/s); `apply` (reverse + curve) and unit helpers.
+- `crates/render/src/camera.rs` — `OrbitCamera::slide(mm)` and `dolly(mm)` so the cap moves in world units instead of screen points.
+- `crates/physics` — `PlayerInput::speed_mps` (full-size m/s) scaled by the walker.
+- `apps/vitrine/src/settings.rs` — Settings window, 3D mouse table (option A); ⌘, in `main.rs`, gear in `Navigation::mode_pill`; saved with eframe storage.

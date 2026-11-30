@@ -13,6 +13,10 @@ In Game mode the cap walks the figure (slide forward/back/left/right), twisting 
 ### User Story 3 — Buttons (P2)
 Left button frames the model (like key F); right button cycles Orbit → Turntable → Game → Orbit.
 
+### User Story 4 — Axis settings (P1, added 2026-11-30)
+Martin opens Settings (⌘, or the gear at the end of the mode pill) and tunes the cap in a "3D mouse" section laid out as a table (owner's pick "A"): one row per axis (Pan X, Pan Y, Zoom Z, Tilt Rx, Roll Ry, Twist Rz) with a live deflection bar, a Reverse tick, the speed at full deflection and a Linear / Progressive / Degressive curve. A switch above the table picks the speed scale; a small graph shows the three curves.
+**Acceptance**: Reversing Pan X makes the model move the other way; a progressive curve moves slower near the centre and the same at full deflection; settings survive a relaunch.
+
 ### Edge Cases
 - No device, no driver, or macOS refuses access: the app starts and works as before; nothing is shown.
 - Device plugged in or out while the app runs: picked up within about 2 s; unplugging stops all motion.
@@ -37,10 +41,19 @@ Left button frames the model (like key F); right button cycles Orbit → Turntab
 - **FR-004** Repaint continuously while a device is connected.
 - **FR-005** The device is opened off the UI thread, after the first frame; startup time is unchanged.
 
+- **FR-010** Each axis can be reversed on its own.
+- **FR-011** Translation sensitivity is the speed at full deflection in m/s (one unit = one metre; the scene is millimetres internally, so the UI also shows mm/s); rotation sensitivity in °/s.
+- **FR-012** Speed scale: *Absolute* (the m/s value is the world speed) or *Per metre of distance* (the value is the speed with the camera 1 m from its target, proportional to distance).
+- **FR-013** Curves on the dead-zoned deflection x (sign kept): linear y = x, progressive y = x², degressive y = √x.
+- **FR-014** Game mode: translation m/s is a full-size person's speed; the walker, sized to the model, moves proportionally.
+- **FR-015** Settings persist across launches; missing or unreadable values fall back to defaults that match the previous fixed behaviour.
+
 ## Success Criteria
 - **SC-001** Report parsing tests (vendored from SolidCraft) and mapping/dead-zone unit tests pass.
 - **SC-002** The bundled app launches and runs without a device and without new crash reports.
 
+- **SC-003** Unit tests: curve shapes, reverse, both speed scales, camera slide/dolly distances, walker speed scaling, settings round trip.
+
 ## Assumptions
 - Translation x/y pan and z zooms (owner's request), not 3DxWare's default (pull/push zooms, lift pans up/down).
-- No calibration wizard, per-axis settings or 3DxWare profile reading; SolidCraft's calibration code is not vendored.
+- No calibration wizard or 3DxWare profile reading (per-axis settings were added as User Story 4); SolidCraft's calibration code is not vendored.
