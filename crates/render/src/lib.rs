@@ -1,15 +1,14 @@
-//! Viewport rendering: cameras and the wgpu passes drawn inside egui.
+//! Viewport rendering: cameras, lighting and the wgpu passes drawn inside egui.
 
 mod camera;
-mod grid;
+mod lighting;
 mod mesh;
 mod viewport;
 
 pub use camera::{OrbitCamera, first_person_proj, first_person_view};
+pub use lighting::{Light, Lighting, Preset, Shadows};
 pub use viewport::{Colors, ViewportCallback, ViewportRenderer};
 
-/// Must match `NativeOptions::depth_buffer = 32` (egui-wgpu then uses Depth32Float).
-pub const DEPTH_BITS: u8 = 32;
 const DEPTH_FORMAT: eframe::wgpu::TextureFormat = eframe::wgpu::TextureFormat::Depth32Float;
 
 /// sRGB (0..1) to linear.
