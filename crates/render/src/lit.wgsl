@@ -2,8 +2,19 @@
 @group(1) @binding(0) var shadow_map: texture_depth_2d;
 @group(1) @binding(1) var shadow_sampler: sampler_comparison;
 
-struct Part { color: vec4<f32>, pbr: vec4<f32> }; // pbr: x metallic, y roughness
+struct Part {
+    color: vec4<f32>,
+    pbr: vec4<f32>,      // x metallic, y roughness, z alpha cutoff, w alpha mode (0 opaque, 1 mask, 2 blend)
+    flags: vec4<f32>,    // x has normals, y has uvs, z has normal map
+    emissive: vec4<f32>,
+};
 @group(2) @binding(0) var<uniform> part: Part;
+@group(2) @binding(1) var base_tex: texture_2d<f32>;
+@group(2) @binding(2) var mr_tex: texture_2d<f32>;
+@group(2) @binding(3) var normal_tex: texture_2d<f32>;
+@group(2) @binding(4) var occlusion_tex: texture_2d<f32>;
+@group(2) @binding(5) var emissive_tex: texture_2d<f32>;
+@group(2) @binding(6) var material_sampler: sampler;
 
 struct LitOut {
     @location(0) color: vec4<f32>,
@@ -136,26 +147,82 @@ fn fs_ground(in: FullOut) -> GroundOut {
 }
 
 // ---- meshes ----
+struct MeshIn {
+    @location(0) position: vec3<f32>,
+    @location(1) normal: vec3<f32>,
+    @location(2) uv: vec2<f32>,
+    @location(3) color: vec4<f32>,
+};
+
 struct MeshOut {
     @builtin(position) pos: vec4<f32>,
     @location(0) world: vec3<f32>,
+    @location(1) normal: vec3<f32>,
+    @location(2) uv: vec2<f32>,
+    @location(3) color: vec4<f32>,
 };
 
 @vertex
-fn vs_mesh(@location(0) position: vec3<f32>) -> MeshOut {
-    let world = frame.model * vec4<f32>(position, 1.0);
+fn vs_mesh(v: MeshIn) -> MeshOut {
+    let world = frame.model * vec4<f32>(v.position, 1.0);
     var out: MeshOut;
     out.pos = frame.view_proj * world;
     out.world = world.xyz;
+    out.normal = (frame.model * vec4<f32>(v.normal, 0.0)).xyz;
+    out.uv = v.uv;
+    out.color = v.color;
     return out;
 }
 
 @fragment
 fn fs_mesh(in: MeshOut) -> LitOut {
-    var n = normalize(cross(dpdx(in.world), dpdy(in.world)));
-    n = select(n, -n, dot(n, frame.eye.xyz - in.world) < 0.0);
+    // Derivatives and implicit-LOD samples first: they need uniform control flow.
+    let dp1 = dpdx(in.world);
+    let dp2 = dpdy(in.world);
+    let duv1 = dpdx(in.uv);
+    let duv2 = dpdy(in.uv);
+    let base_s = textureSample(base_tex, material_sampler, in.uv);
+    let mr_s = textureSample(mr_tex, material_sampler, in.uv);
+    let nrm_s = textureSample(normal_tex, material_sampler, in.uv).xyz * 2.0 - 1.0;
+    let occ_s = textureSample(occlusion_tex, material_sampler, in.uv).r;
+    let emi_s = textureSample(emissive_tex, material_sampler, in.uv).rgb;
+
+    let textured = frame.display.x < 0.5;
+    var base = part.color * in.color;
+    if (textured) { base *= base_s; }
+    if (part.pbr.w > 0.5 && part.pbr.w < 1.5 && base.a < part.pbr.z) { discard; }
+
+    let to_eye = frame.eye.xyz - in.world;
+    let flat_n = normalize(cross(dp1, dp2));
+    var n = select(flat_n, normalize(in.normal), part.flags.x > 0.5);
+    n = select(n, -n, dot(n, to_eye) < 0.0);
+    if (textured && part.flags.z > 0.5) {
+        // Tangent frame from screen derivatives (no tangents in the contract).
+        let t = cross(dp2, n) * duv1.x + cross(n, dp1) * duv2.x;
+        let b = cross(dp2, n) * duv1.y + cross(n, dp1) * duv2.y;
+        let inv = inverseSqrt(max(max(dot(t, t), dot(b, b)), 1e-12));
+        n = normalize(mat3x3<f32>(t * inv, -b * inv, n) * nrm_s);
+    }
+    var metallic = part.pbr.x;
+    var rough = part.pbr.y;
+    var occlusion = 1.0;
+    var emissive = part.emissive.rgb;
+    if (textured) {
+        metallic *= mr_s.b;
+        rough *= mr_s.g;
+        occlusion = occ_s;
+        emissive *= emi_s;
+    }
     var out: LitOut;
-    out.color = vec4<f32>(shade(in.world, n, part.color.rgb, part.pbr.x, part.pbr.y), 1.0);
+    out.color = vec4<f32>(shade(in.world, n, base.rgb, metallic, rough) * occlusion + emissive, base.a);
     out.normal = view_normal(n);
+    return out;
+}
+
+@fragment
+fn fs_wire(in: MeshOut) -> LitOut {
+    var out: LitOut;
+    out.color = frame.wire_color;
+    out.normal = vec4<f32>(0.0);
     return out;
 }

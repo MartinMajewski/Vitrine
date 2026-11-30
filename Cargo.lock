@@ -4466,6 +4466,7 @@ dependencies = [
  "bytemuck",
  "eframe",
  "glam 0.30.10",
+ "image",
  "pollster 0.4.0",
  "vitrine-scene",
 ]

@@ -1,7 +1,7 @@
 //! Look panel (owner's pick "A", 2026-11-30): presets first, then foldable groups of sliders.
 
 use eframe::egui::{self, RichText, Slider};
-use vitrine_render::{Light, Lighting, Preset, Shadows};
+use vitrine_render::{Display, Light, Lighting, Preset, Shadows};
 use vitrine_theme::color;
 
 fn light_sliders(ui: &mut egui::Ui, name: &str, l: &mut Light) {
@@ -19,7 +19,22 @@ fn light_sliders(ui: &mut egui::Ui, name: &str, l: &mut Light) {
     );
 }
 
-pub fn ui(ui: &mut egui::Ui, l: &mut Lighting) {
+pub fn ui(ui: &mut egui::Ui, l: &mut Lighting, display: &mut Display, wireframe: bool) {
+    ui.horizontal(|ui| {
+        ui.selectable_value(display, Display::Textured, "Textured");
+        ui.selectable_value(display, Display::VertexColors, "Colours only");
+        let is_wire = matches!(display, Display::Wireframe { .. });
+        let r = ui
+            .add_enabled(wireframe, egui::Button::selectable(is_wire, "Wireframe"))
+            .on_disabled_hover_text("This GPU can't draw wireframes");
+        if r.clicked() && !is_wire {
+            *display = Display::Wireframe { cull_back: true };
+        }
+    });
+    if let Display::Wireframe { cull_back } = display {
+        ui.checkbox(cull_back, "Hide back edges");
+    }
+    ui.separator();
     ui.horizontal(|ui| {
         for (p, label) in [
             (Preset::Studio, "Studio"),

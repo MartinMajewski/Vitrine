@@ -7,7 +7,8 @@ mod viewport;
 
 pub use camera::{OrbitCamera, first_person_proj, first_person_view};
 pub use lighting::{Light, Lighting, Preset, Shadows};
-pub use viewport::{Colors, ViewportCallback, ViewportRenderer};
+pub use mesh::{DecodedTexture, decode_textures};
+pub use viewport::{Colors, Display, ViewportCallback, ViewportRenderer};
 
 const DEPTH_FORMAT: eframe::wgpu::TextureFormat = eframe::wgpu::TextureFormat::Depth32Float;
 

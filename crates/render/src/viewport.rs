@@ -2,7 +2,7 @@
 //! → SSAO → composite (AO, exposure, PBR Neutral tone mapping) into egui's target.
 
 use crate::lighting::{Lighting, Shadows, light_view_proj};
-use crate::mesh::{Meshes, VERTEX_LAYOUT};
+use crate::mesh::{DecodedTexture, MESH_LAYOUTS, Meshes, POSITION_LAYOUT, material_layout};
 use crate::{DEPTH_FORMAT, srgb_to_linear};
 use eframe::egui_wgpu::{self, RenderState, wgpu};
 use glam::{Mat4, Vec3};
@@ -23,13 +23,25 @@ pub struct Colors {
     pub axis_y: [f32; 4],
     pub model: [f32; 4],
     pub ground: [f32; 4],
+    pub wireframe: [f32; 4],
+}
+
+/// How meshes are drawn.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum Display {
+    /// Materials with all their texture maps.
+    Textured,
+    /// Material colours and vertex colours, no texture maps.
+    VertexColors,
+    /// Edges only; `cull_back` hides edges of faces turned away from the camera.
+    Wireframe { cull_back: bool },
 }
 
 #[repr(C)]
 #[derive(Clone, Copy, bytemuck::Pod, bytemuck::Zeroable)]
 struct FrameUniforms {
     matrices: [[[f32; 4]; 4]; 7],
-    vectors: [[f32; 4]; 19],
+    vectors: [[f32; 4]; 21],
 }
 
 struct Targets {
@@ -49,13 +61,16 @@ pub struct ViewportRenderer {
     frame_group: wgpu::BindGroup,
     shadow_view: wgpu::TextureView,
     lit_group: wgpu::BindGroup,
-    part_layout: wgpu::BindGroupLayout,
+    material_layout: wgpu::BindGroupLayout,
     ssao_layout: wgpu::BindGroupLayout,
     composite_layout: wgpu::BindGroupLayout,
     sampler: wgpu::Sampler,
     shadow_pipe: wgpu::RenderPipeline,
     ground_pipe: wgpu::RenderPipeline,
     mesh_pipe: wgpu::RenderPipeline,
+    blend_pipe: wgpu::RenderPipeline,
+    /// Cull none, cull back. None when the GPU can't draw polygons as lines.
+    wire_pipes: Option<[wgpu::RenderPipeline; 2]>,
     ssao_pipe: wgpu::RenderPipeline,
     composite_pipe: wgpu::RenderPipeline,
     targets: Option<Targets>,
@@ -116,9 +131,10 @@ struct PipelineDesc<'a> {
     vs: &'a str,
     fs: Option<&'a str>,
     layouts: &'a [&'a wgpu::BindGroupLayout],
-    vertex: bool,
-    targets: &'a [wgpu::TextureFormat],
+    buffers: &'a [wgpu::VertexBufferLayout<'a>],
+    targets: &'a [wgpu::ColorTargetState],
     depth: Option<(bool, wgpu::CompareFunction)>,
+    primitive: wgpu::PrimitiveState,
 }
 
 fn pipeline(device: &wgpu::Device, d: PipelineDesc) -> wgpu::RenderPipeline {
@@ -128,12 +144,8 @@ fn pipeline(device: &wgpu::Device, d: PipelineDesc) -> wgpu::RenderPipeline {
         bind_group_layouts: &layouts,
         immediate_size: 0,
     });
-    let targets: Vec<_> = d.targets.iter().map(|f| Some((*f).into())).collect();
-    let buffers = if d.vertex {
-        vec![Some(VERTEX_LAYOUT)]
-    } else {
-        vec![]
-    };
+    let targets: Vec<_> = d.targets.iter().cloned().map(Some).collect();
+    let buffers: Vec<_> = d.buffers.iter().cloned().map(Some).collect();
     device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
         label: Some(d.label),
         layout: Some(&layout),
@@ -149,7 +161,7 @@ fn pipeline(device: &wgpu::Device, d: PipelineDesc) -> wgpu::RenderPipeline {
             compilation_options: Default::default(),
             targets: &targets,
         }),
-        primitive: Default::default(),
+        primitive: d.primitive,
         depth_stencil: d.depth.map(|(write, compare)| wgpu::DepthStencilState {
             format: DEPTH_FORMAT,
             depth_write_enabled: Some(write),
@@ -197,7 +209,7 @@ impl ViewportRenderer {
                 ),
             ],
         );
-        let part_layout = bgl("part", &[layout_entry(0, UNIFORM)]);
+        let material_layout = material_layout(device);
         let ssao_layout = bgl(
             "ssao",
             &[
@@ -269,7 +281,36 @@ impl ViewportRenderer {
             ..Default::default()
         });
 
-        let lit_targets = [HDR, HDR];
+        let opaque: [wgpu::ColorTargetState; 2] = [HDR.into(), HDR.into()];
+        let blended = [
+            wgpu::ColorTargetState {
+                format: HDR,
+                blend: Some(wgpu::BlendState::ALPHA_BLENDING),
+                write_mask: wgpu::ColorWrites::ALL,
+            },
+            wgpu::ColorTargetState {
+                format: HDR,
+                blend: None,
+                write_mask: wgpu::ColorWrites::empty(),
+            },
+        ];
+        let lit3 = [&frame_layout, &lit_layout, &material_layout];
+        let mesh = |label, fs, targets: &[wgpu::ColorTargetState], depth_write, primitive| {
+            pipeline(
+                device,
+                PipelineDesc {
+                    label,
+                    module: &lit,
+                    vs: "vs_mesh",
+                    fs: Some(fs),
+                    layouts: &lit3,
+                    buffers: &MESH_LAYOUTS,
+                    targets,
+                    depth: Some((depth_write, wgpu::CompareFunction::LessEqual)),
+                    primitive,
+                },
+            )
+        };
         let shadow_pipe = pipeline(
             device,
             PipelineDesc {
@@ -278,9 +319,10 @@ impl ViewportRenderer {
                 vs: "vs_shadow",
                 fs: None,
                 layouts: &[&frame_layout],
-                vertex: true,
+                buffers: &[POSITION_LAYOUT],
                 targets: &[],
                 depth: Some((true, wgpu::CompareFunction::Less)),
+                primitive: Default::default(),
             },
         );
         let ground_pipe = pipeline(
@@ -291,24 +333,38 @@ impl ViewportRenderer {
                 vs: "vs_full",
                 fs: Some("fs_ground"),
                 layouts: &[&frame_layout, &lit_layout],
-                vertex: false,
-                targets: &lit_targets,
+                buffers: &[],
+                targets: &opaque,
                 depth: Some((true, wgpu::CompareFunction::Always)),
+                primitive: Default::default(),
             },
         );
-        let mesh_pipe = pipeline(
-            device,
-            PipelineDesc {
-                label: "mesh",
-                module: &lit,
-                vs: "vs_mesh",
-                fs: Some("fs_mesh"),
-                layouts: &[&frame_layout, &lit_layout, &part_layout],
-                vertex: true,
-                targets: &lit_targets,
-                depth: Some((true, wgpu::CompareFunction::Less)),
-            },
+        let mesh_pipe = mesh("mesh", "fs_mesh", &opaque, true, Default::default());
+        let blend_pipe = mesh(
+            "mesh blended",
+            "fs_mesh",
+            &blended,
+            false,
+            Default::default(),
         );
+        let wire_pipes = device
+            .features()
+            .contains(wgpu::Features::POLYGON_MODE_LINE)
+            .then(|| {
+                [None, Some(wgpu::Face::Back)].map(|cull_mode| {
+                    mesh(
+                        "wireframe",
+                        "fs_wire",
+                        &opaque,
+                        true,
+                        wgpu::PrimitiveState {
+                            polygon_mode: wgpu::PolygonMode::Line,
+                            cull_mode,
+                            ..Default::default()
+                        },
+                    )
+                })
+            });
         let ssao_pipe = pipeline(
             device,
             PipelineDesc {
@@ -317,9 +373,10 @@ impl ViewportRenderer {
                 vs: "vs_full",
                 fs: Some("fs_ssao"),
                 layouts: &[&frame_layout, &ssao_layout],
-                vertex: false,
-                targets: &[AO],
+                buffers: &[],
+                targets: &[AO.into()],
                 depth: None,
+                primitive: Default::default(),
             },
         );
         let composite_pipe = pipeline(
@@ -330,9 +387,10 @@ impl ViewportRenderer {
                 vs: "vs_full",
                 fs: Some("fs_composite"),
                 layouts: &[&frame_layout, &composite_layout],
-                vertex: false,
-                targets: &[target_format],
+                buffers: &[],
+                targets: &[target_format.into()],
                 depth: None,
+                primitive: Default::default(),
             },
         );
         Self {
@@ -340,13 +398,15 @@ impl ViewportRenderer {
             frame_group,
             shadow_view,
             lit_group,
-            part_layout,
+            material_layout,
             ssao_layout,
             composite_layout,
             sampler,
             shadow_pipe,
             ground_pipe,
             mesh_pipe,
+            blend_pipe,
+            wire_pipes,
             ssao_pipe,
             composite_pipe,
             targets: None,
@@ -363,23 +423,43 @@ impl ViewportRenderer {
             .insert(Self::new(&rs.device, rs.target_format));
     }
 
-    /// Uploads a scene for drawing, replacing the previous one. `model_color` is sRGB.
-    pub fn set_scene(rs: &RenderState, scene: &Scene, model_color: [f32; 4]) {
+    /// Uploads a scene for drawing, replacing the previous one. `textures` come from
+    /// [`crate::decode_textures`] (run it off the UI thread). `model_color` is sRGB.
+    pub fn set_scene(
+        rs: &RenderState,
+        scene: &Scene,
+        textures: &[Option<DecodedTexture>],
+        model_color: [f32; 4],
+    ) {
         let mut renderer = rs.renderer.write();
         let me: &mut Self = renderer
             .callback_resources
             .get_mut()
             .expect("ViewportRenderer installed");
-        me.upload(&rs.device, scene, model_color);
+        me.upload(&rs.device, &rs.queue, scene, textures, model_color);
     }
 
-    pub fn upload(&mut self, device: &wgpu::Device, scene: &Scene, model_color: [f32; 4]) {
+    pub fn upload(
+        &mut self,
+        device: &wgpu::Device,
+        queue: &wgpu::Queue,
+        scene: &Scene,
+        textures: &[Option<DecodedTexture>],
+        model_color: [f32; 4],
+    ) {
         self.meshes = Meshes::upload(
             device,
-            &self.part_layout,
+            queue,
+            &self.material_layout,
             scene,
+            textures,
             srgb_to_linear(model_color),
         );
+    }
+
+    /// Whether wireframe display is available on this GPU.
+    pub fn supports_wireframe(&self) -> bool {
+        self.wire_pipes.is_some()
     }
 
     fn ensure_targets(&mut self, device: &wgpu::Device, size: [u32; 2]) {
@@ -462,6 +542,11 @@ impl ViewportRenderer {
             (_, Shadows::Hard) => 1.0,
             (_, Shadows::Soft) => 2.0,
         };
+        let display = match f.display {
+            Display::Textured => 0.0,
+            Display::VertexColors => 1.0,
+            Display::Wireframe { .. } => 2.0,
+        };
         let light = |d: Vec3, i: f32| [d.x, d.y, d.z, i];
         let rgb = |c: [f32; 3], w: f32| [c[0], c[1], c[2], w];
         let view_proj = f.proj * f.view;
@@ -511,6 +596,8 @@ impl ViewportRenderer {
                     size[0] as f32,
                     size[1] as f32,
                 ],
+                [display, 0.0, 0.0, 0.0],
+                lin(f.colors.wireframe),
             ],
         };
         queue.write_buffer(&self.frame, 0, bytemuck::bytes_of(&u));
@@ -535,7 +622,7 @@ impl ViewportRenderer {
             if shadows_on {
                 pass.set_pipeline(&self.shadow_pipe);
                 pass.set_bind_group(0, &self.frame_group, &[]);
-                self.meshes.draw(&mut pass, None);
+                self.meshes.draw_positions(&mut pass);
             }
         }
         {
@@ -569,8 +656,22 @@ impl ViewportRenderer {
             pass.set_bind_group(1, &self.lit_group, &[]);
             pass.set_pipeline(&self.ground_pipe);
             pass.draw(0..3, 0..1);
-            pass.set_pipeline(&self.mesh_pipe);
-            self.meshes.draw(&mut pass, Some(2));
+            match (f.display, &self.wire_pipes) {
+                (Display::Wireframe { cull_back }, Some(wire)) => {
+                    pass.set_pipeline(&wire[cull_back as usize]);
+                    self.meshes.draw(&mut pass, 2, false);
+                    self.meshes.draw(&mut pass, 2, true);
+                }
+                _ => {
+                    pass.set_pipeline(&self.mesh_pipe);
+                    self.meshes.draw(&mut pass, 2, false);
+                    // shortcut: blended parts are not sorted back to front; sort per mesh if overlapping glass looks wrong.
+                    if self.meshes.has_blended() {
+                        pass.set_pipeline(&self.blend_pipe);
+                        self.meshes.draw(&mut pass, 2, true);
+                    }
+                }
+            }
         }
         {
             let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
@@ -619,6 +720,7 @@ pub struct ViewportCallback {
     pub focus: (Vec3, f32),
     /// Viewport size in physical pixels.
     pub size_px: [u32; 2],
+    pub display: Display,
 }
 
 impl egui_wgpu::CallbackTrait for ViewportCallback {
