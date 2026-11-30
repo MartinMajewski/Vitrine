@@ -13,5 +13,54 @@
   <key>NSHighResolutionCapable</key><true/>
   <key>LSApplicationCategoryType</key><string>public.app-category.graphics-design</string>
   <key>NSHumanReadableCopyright</key><string>© 2026 Martin Majewski</string>
+  <key>CFBundleIconFile</key><string>Vitrine</string>
+  <key>CFBundleDocumentTypes</key>
+  <array>
+    <dict>
+      <key>CFBundleTypeName</key><string>STL model</string>
+      <key>CFBundleTypeRole</key><string>Viewer</string>
+      <!-- Alternate: offered under Open With; slicers and CAD apps stay the default. -->
+      <key>LSHandlerRank</key><string>Alternate</string>
+      <key>LSItemContentTypes</key><array><string>public.standard-tesselated-geometry-format</string></array>
+    </dict>
+    <dict>
+      <key>CFBundleTypeName</key><string>OBJ model</string>
+      <key>CFBundleTypeRole</key><string>Viewer</string>
+      <!-- Alternate: offered under Open With; slicers and CAD apps stay the default. -->
+      <key>LSHandlerRank</key><string>Alternate</string>
+      <key>LSItemContentTypes</key><array><string>public.geometry-definition-format</string></array>
+    </dict>
+    <dict>
+      <key>CFBundleTypeName</key><string>3MF model</string>
+      <key>CFBundleTypeRole</key><string>Viewer</string>
+      <!-- Alternate: offered under Open With; slicers and CAD apps stay the default. -->
+      <key>LSHandlerRank</key><string>Alternate</string>
+      <key>LSItemContentTypes</key><array><string>com.bambulab.3mf</string><string>com.microsoft.3mf</string></array>
+    </dict>
+    <dict>
+      <key>CFBundleTypeName</key><string>glTF model</string>
+      <key>CFBundleTypeRole</key><string>Viewer</string>
+      <!-- Alternate: offered under Open With; slicers and CAD apps stay the default. -->
+      <key>LSHandlerRank</key><string>Alternate</string>
+      <key>LSItemContentTypes</key><array><string>org.khronos.gltf</string></array>
+    </dict>
+    <dict>
+      <key>CFBundleTypeName</key><string>GLB model</string>
+      <key>CFBundleTypeRole</key><string>Viewer</string>
+      <!-- Alternate: offered under Open With; slicers and CAD apps stay the default. -->
+      <key>LSHandlerRank</key><string>Alternate</string>
+      <key>LSItemContentTypes</key><array><string>org.khronos.glb</string></array>
+    </dict>
+  </array>
+  <!-- 3MF for Macs without Bambu Studio, which is what declares com.bambulab.3mf today. -->
+  <key>UTImportedTypeDeclarations</key>
+  <array>
+    <dict>
+      <key>UTTypeIdentifier</key><string>com.microsoft.3mf</string>
+      <key>UTTypeDescription</key><string>3D Manufacturing Format</string>
+      <key>UTTypeConformsTo</key><array><string>public.data</string><string>public.3d-content</string></array>
+      <key>UTTypeTagSpecification</key><dict><key>public.filename-extension</key><array><string>3mf</string></array></dict>
+    </dict>
+  </array>
 </dict>
 </plist>

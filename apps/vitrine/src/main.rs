@@ -13,6 +13,8 @@ use vitrine_theme::color;
 mod gamepad;
 mod look;
 mod navigation;
+#[cfg(target_os = "macos")]
+mod open_documents;
 mod scene_tree;
 mod selection;
 mod settings;
@@ -57,6 +59,8 @@ fn main() -> eframe::Result {
         wgpu_options: wireframe_capable_wgpu(),
         ..Default::default()
     };
+    #[cfg(target_os = "macos")]
+    open_documents::install();
     eframe::run_native(
         "Vitrine",
         options,
@@ -109,6 +113,8 @@ fn file_name(path: &Path) -> String {
 impl App {
     fn new(cc: &eframe::CreationContext<'_>) -> Self {
         vitrine_theme::apply(&cc.egui_ctx);
+        #[cfg(target_os = "macos")]
+        open_documents::set_ui(&cc.egui_ctx);
         let render_state = cc
             .wgpu_render_state
             .clone()
@@ -302,6 +308,13 @@ impl App {
     }
 
     fn handle_input(&mut self, ctx: &egui::Context) {
+        // Files from Finder: one model at a time, so the last one wins; wait while a job runs.
+        #[cfg(target_os = "macos")]
+        if self.job.is_none()
+            && let Some(path) = open_documents::take().pop()
+        {
+            self.open(path.into());
+        }
         if ctx.input_mut(|i| i.consume_shortcut(&OPEN)) {
             self.open_dialog();
         }
