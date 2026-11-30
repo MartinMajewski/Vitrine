@@ -8,3 +8,8 @@ crates/space-mouse/src/descriptor.rs (and parts of crates/space-mouse/src/lib.rs
 SolidCraft, crates/space-mouse (https://github.com/tangency-labs/solidcraft, commit 85708d1e).
 Copyright (c) 2026 SolidCraft contributors. Licensed under the MIT License or the Apache License,
 Version 2.0, at your option.
+
+crates/threedx-client — vendored from SolidCraft (https://github.com/tangency-labs/solidcraft),
+crates/threedx-client, MIT OR Apache-2.0, (c) 2026 SolidCraft contributors. A client of the
+3Dconnexion driver (3DxWare): loads 3DconnexionClient.framework at run time; the framework itself
+is not bundled.

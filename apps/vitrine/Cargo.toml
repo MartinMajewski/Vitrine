@@ -22,3 +22,4 @@ image = { version = "0.25", default-features = false, features = ["png", "jpeg",
 vitrine-space-mouse.workspace = true
 # The 3D mouse, opened shared so a running 3DxWare driver keeps it too.
 hidapi = { version = "2.6.7", default-features = false, features = ["macos-shared-device"] }
+vitrine-3dx-client.workspace = true

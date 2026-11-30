@@ -1,0 +1,10 @@
+[package]
+name = "vitrine-3dx-client"
+description = "Client of the 3Dconnexion driver (3DxWare) on macOS, loaded at run time; vendored from SolidCraft"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish = false
+
+[lints]
+workspace = true

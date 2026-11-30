@@ -34,3 +34,4 @@ scripts/bundle.sh                         # release build + .app in dist/
 10. The app bundle needs `com.apple.security.cs.allow-unsigned-executable-memory` (wasmtime compiles plug-ins at run time); without it macOS kills the signed app. Always test the bundle with `open dist/Vitrine.app`, not just `target/release/vitrine`.
 11. Quit the app with `osascript -e 'tell application id "net.martinmajewski.vitrine" to quit'`; killing it makes macOS ask to "reopen windows" on the next launch.
 12. Every test model you make or use by hand goes into `samples/` with a line in `samples/README.md`, so the owner can open it later.
+13. 3D mouse: with 3DxWare installed the device is only reachable through the driver client (`crates/threedx-client`); a direct HID open fails with "exclusive access". Never remove `navigation::shutdown_space_mouse()` from `on_exit`.

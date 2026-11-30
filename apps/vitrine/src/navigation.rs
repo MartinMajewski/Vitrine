@@ -8,6 +8,7 @@ use eframe::egui::{
     ViewportCommand,
 };
 use glam::{Mat4, Vec3};
+pub use space_mouse::shutdown as shutdown_space_mouse;
 use space_mouse::{MouseState, SpaceMouse};
 use vitrine_physics::{PlayerInput, World};
 use vitrine_render::{OrbitCamera, first_person_proj, first_person_view};

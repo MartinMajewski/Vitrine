@@ -4,6 +4,7 @@
 
 use glam::{Quat, Vec2, Vec3};
 use hidapi::{HidApi, HidDevice};
+use std::sync::Arc;
 use std::sync::mpsc::{Receiver, Sender, channel};
 use std::time::Duration;
 use vitrine_physics::PlayerInput;
@@ -49,13 +50,42 @@ pub struct SpaceMouse {
 }
 
 impl SpaceMouse {
-    /// Starts the reader thread; `wake` asks the UI for a frame when something arrives.
-    pub fn start(wake: impl Fn() + Send + 'static) -> Self {
+    /// Connects to the 3Dconnexion driver, or reads the HID device directly when the driver isn't
+    /// there; `wake` asks the UI for a frame when something arrives.
+    pub fn start(wake: impl Fn() + Send + Sync + 'static) -> Self {
         let (tx, events) = channel();
-        // No thread just means no 3D mouse, like no device.
-        let _ = std::thread::Builder::new()
-            .name("space-mouse".into())
-            .spawn(move || read(&tx, wake));
+        let wake = Arc::new(wake);
+        // 3DxWare opens the device exclusively while it runs (a direct open fails with "exclusive
+        // access"), so its client API comes first.
+        let (driver_tx, driver_wake) = (tx.clone(), wake.clone());
+        let sink = move |event: vitrine_3dx_client::Event| {
+            let event = match event {
+                vitrine_3dx_client::Event::DeviceAdded => Event::Connected,
+                vitrine_3dx_client::Event::DeviceRemoved => Event::Gone,
+                vitrine_3dx_client::Event::Axes {
+                    translation: t,
+                    rotation: r,
+                } => Event::Report(Report {
+                    axes: [t[0], t[1], t[2], r[0], r[1], r[2]].map(Some),
+                    buttons: None,
+                }),
+                vitrine_3dx_client::Event::Buttons(down) => Event::Report(Report {
+                    axes: [None; 6],
+                    buttons: Some(down),
+                }),
+            };
+            let _ = driver_tx.send(event);
+            driver_wake();
+        };
+        let (hid_tx, hid_wake) = (tx.clone(), wake.clone());
+        let without_driver = move |result: Result<(), vitrine_3dx_client::Error>| {
+            if result.is_err() {
+                read_hid(hid_tx, move || hid_wake());
+            }
+        };
+        if vitrine_3dx_client::start("Vitrine", sink, without_driver).is_err() {
+            read_hid(tx, move || wake());
+        }
         Self {
             events,
             raw: [0; 6],
@@ -75,6 +105,8 @@ impl SpaceMouse {
                     self.buttons = 0;
                 }
                 Event::Report(report) => {
+                    // The driver may not announce a cap that was connected before Vitrine started.
+                    self.connected = true;
                     // Translation and rotation may come in separate reports: keep what this one lacks.
                     for (value, new) in self.raw.iter_mut().zip(report.axes) {
                         if let Some(new) = new {
@@ -96,6 +128,19 @@ impl SpaceMouse {
             pressed,
         }
     }
+}
+
+/// Starts the HID reader thread. No thread just means no 3D mouse, like no device.
+fn read_hid(tx: Sender<Event>, wake: impl Fn() + Send + 'static) {
+    let _ = std::thread::Builder::new()
+        .name("space-mouse".into())
+        .spawn(move || read(&tx, wake));
+}
+
+/// Unregisters from the 3Dconnexion driver. Call when the app quits: the driver keeps a stale
+/// client otherwise, and the next launch gets nothing until the cap is reconnected.
+pub fn shutdown() {
+    vitrine_3dx_client::stop();
 }
 
 /// Reader thread: opens the first multi-axis controller, sends its reports, and looks again every
