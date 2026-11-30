@@ -1,5 +1,6 @@
 /// Vitrine format plug-in contract. A plug-in turns file bytes into a scene and back.
-/// It gets no filesystem, network or environment: the host passes bytes in and out.
+/// It gets no filesystem, network or environment: the host passes bytes in and out,
+/// and serves files beside the opened one through `read-related-file`.
 ///
 /// Conventions: right-handed, Z-up. Lengths are in the scene's `unit-meters`
 /// (0.001 = millimetres); the host converts. Matrices are 16 floats, column-major.
@@ -47,7 +48,7 @@ interface types {
         normals: list<f32>,
         /// Linear RGBA per vertex, or empty.
         colors: list<f32>,
-        /// uv per vertex, or empty.
+        /// uv per vertex (origin top-left, as in glTF), or empty.
         uvs: list<f32>,
         /// Three per triangle; empty means positions are already a triangle list.
         indices: list<u32>,
@@ -90,6 +91,13 @@ interface types {
 
 world format-plugin {
     use types.{scene, plugin-info};
+
+    /// Reads a file next to the one being imported (an OBJ's MTL and textures,
+    /// a .gltf's buffers and images). `name` is relative to the opened file's
+    /// folder. None when it does not exist, is not inside that folder
+    /// (absolute, `..`, symlink escape), is larger than 512 MiB, or when there
+    /// is no folder (export, bytes-only import).
+    import read-related-file: func(name: string) -> option<list<u8>>;
 
     export info: func() -> plugin-info;
     export import-scene: func(data: list<u8>, file-name: string) -> result<scene, string>;

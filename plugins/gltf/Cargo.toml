@@ -1,0 +1,16 @@
+[package]
+name = "vitrine-plugin-gltf"
+description = "glTF and GLB import, GLB export for Vitrine"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+wit-bindgen.workspace = true
+# No `import` feature: it reads files with std::fs and decodes images; the plug-in does neither.
+gltf = { version = "1.4", default-features = false, features = ["utils", "names"] }
+base64 = "0.22"
+serde_json = "1"

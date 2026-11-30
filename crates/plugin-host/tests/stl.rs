@@ -19,7 +19,11 @@ fn builtin_stl_is_registered() {
 fn imports_ascii_cube_and_round_trips() {
     let h = host();
     let scene = h
-        .import(include_bytes!("fixtures/cube-ascii.stl"), "cube-ascii.stl")
+        .import(
+            include_bytes!("fixtures/cube-ascii.stl"),
+            "cube-ascii.stl",
+            None,
+        )
         .unwrap();
     assert_eq!(scene.triangle_count(), 12);
     let (lo, hi) = scene.bounds().unwrap();
@@ -29,7 +33,7 @@ fn imports_ascii_cube_and_round_trips() {
 
     let binary = h.export(&scene, "stl").unwrap();
     assert_eq!(binary.len(), 84 + 12 * 50, "binary STL layout");
-    let again = h.import(&binary, "again.STL").unwrap();
+    let again = h.import(&binary, "again.STL", None).unwrap();
     assert_eq!(again.triangle_count(), 12);
     assert_eq!(again.bounds(), scene.bounds());
 }
@@ -40,21 +44,22 @@ fn malformed_input_is_an_error_not_a_crash() {
     assert!(
         h.import(
             b"solid broken\n facet normal 0 0 1\n outer loop\n vertex 1 2",
-            "x.stl"
+            "x.stl",
+            None
         )
         .is_err()
     );
-    assert!(h.import(&[0xff; 90], "x.stl").is_err());
+    assert!(h.import(&[0xff; 90], "x.stl", None).is_err());
     // Host still works afterwards.
     assert!(
-        h.import(include_bytes!("fixtures/cube-ascii.stl"), "c.stl")
+        h.import(include_bytes!("fixtures/cube-ascii.stl"), "c.stl", None)
             .is_ok()
     );
 }
 
 #[test]
 fn unknown_extension() {
-    let e = host().import(b"", "model.xyz").unwrap_err();
+    let e = host().import(b"", "model.xyz", None).unwrap_err();
     assert_eq!(e, "No plug-in opens .xyz files");
 }
 
@@ -97,7 +102,7 @@ fn million_triangles_import_under_3s() {
     let h = host();
     let bytes = h.export(&scene, "stl").unwrap();
     let start = std::time::Instant::now();
-    let back = h.import(&bytes, "big.stl").unwrap();
+    let back = h.import(&bytes, "big.stl", None).unwrap();
     let took = start.elapsed();
     assert_eq!(back.triangle_count(), 1_000_000);
     eprintln!("1M-triangle STL import: {took:?}");

@@ -1,6 +1,9 @@
 //! Runs format plug-ins (WASM components implementing `wit/format.wit`) in a sandbox:
 //! no filesystem, network, environment or arguments; capped memory and run time.
+//! The only file access is `read-related-file`: single files inside the opened file's folder.
 
+use std::io::Read;
+use std::path::{Component as PathPart, Path, PathBuf};
 use std::sync::Arc;
 use std::time::Duration;
 use vitrine_scene as scene;
@@ -22,11 +25,48 @@ const MEMORY_LIMIT: usize = 2 << 30;
 const EPOCH_TICK: Duration = Duration::from_millis(100);
 /// 60 s at one tick per 100 ms.
 const TIME_LIMIT_TICKS: u64 = 600;
+const RELATED_FILE_LIMIT: u64 = 512 << 20;
 
 struct State {
     wasi: WasiCtx,
     table: ResourceTable,
     limits: StoreLimits,
+    /// Folder of the file being imported; None for export.
+    base_dir: Option<PathBuf>,
+}
+
+impl bindings::FormatPluginImports for State {
+    fn read_related_file(&mut self, name: String) -> Option<Vec<u8>> {
+        read_related(self.base_dir.as_deref()?, &name)
+    }
+}
+
+impl wit::Host for State {}
+
+/// Trust boundary: `name` comes from an untrusted plug-in (and an untrusted file).
+/// Only plain relative names that stay inside `base` after resolving symlinks are served.
+fn read_related(base: &Path, name: &str) -> Option<Vec<u8>> {
+    let rel = Path::new(name);
+    if name.is_empty()
+        || !rel
+            .components()
+            .all(|c| matches!(c, PathPart::Normal(_) | PathPart::CurDir))
+    {
+        return None;
+    }
+    let base = base.canonicalize().ok()?;
+    let path = base.join(rel).canonicalize().ok()?;
+    if !path.starts_with(&base) || !path.is_file() {
+        return None;
+    }
+    // shortcut: a symlink swapped in between canonicalize and open is followed; use openat with O_NOFOLLOW if plug-ins ever run on shared folders.
+    let mut data = Vec::new();
+    std::fs::File::open(&path)
+        .ok()?
+        .take(RELATED_FILE_LIMIT + 1)
+        .read_to_end(&mut data)
+        .ok()?;
+    (data.len() as u64 <= RELATED_FILE_LIMIT).then_some(data)
 }
 
 impl WasiView for State {
@@ -67,6 +107,11 @@ impl PluginHost {
         });
         let mut linker = Linker::new(&engine);
         wasmtime_wasi::p2::add_to_linker_sync(&mut linker).map_err(err)?;
+        bindings::FormatPlugin::add_to_linker::<_, wasmtime::component::HasSelf<_>>(
+            &mut linker,
+            |s| s,
+        )
+        .map_err(err)?;
         let mut host = Self {
             engine,
             linker: Arc::new(linker),
@@ -82,7 +127,7 @@ impl PluginHost {
 
     fn load(&self, wasm: &[u8]) -> Result<Plugin, String> {
         let component = Component::new(&self.engine, wasm).map_err(err)?;
-        let (mut store, plugin) = self.instantiate(&component)?;
+        let (mut store, plugin) = self.instantiate(&component, None)?;
         let info = plugin.call_info(&mut store).map_err(err)?;
         Ok(Plugin { info, component })
     }
@@ -90,12 +135,14 @@ impl PluginHost {
     fn instantiate(
         &self,
         component: &Component,
+        base_dir: Option<&Path>,
     ) -> Result<(Store<State>, bindings::FormatPlugin), String> {
         // Default WasiCtx: no preopened directories, no env, no args, no network.
         let state = State {
             wasi: WasiCtx::builder().build(),
             table: ResourceTable::new(),
             limits: StoreLimitsBuilder::new().memory_size(MEMORY_LIMIT).build(),
+            base_dir: base_dir.map(Path::to_path_buf),
         };
         let mut store = Store::new(&self.engine, state);
         store.limiter(|s| &mut s.limits);
@@ -121,7 +168,13 @@ impl PluginHost {
     }
 
     /// Imports a file's bytes with the plug-in that claims its extension. The result is validated.
-    pub fn import(&self, bytes: &[u8], file_name: &str) -> Result<scene::Scene, String> {
+    /// `base_dir` is the file's folder; the plug-in may read files inside it (MTL, textures, buffers).
+    pub fn import(
+        &self,
+        bytes: &[u8],
+        file_name: &str,
+        base_dir: Option<&Path>,
+    ) -> Result<scene::Scene, String> {
         let ext = file_name
             .rsplit_once('.')
             .map(|(_, e)| e)
@@ -129,7 +182,7 @@ impl PluginHost {
         let plugin = self
             .for_extension(ext, false)
             .ok_or_else(|| format!("No plug-in opens .{ext} files"))?;
-        let (mut store, instance) = self.instantiate(&plugin.component)?;
+        let (mut store, instance) = self.instantiate(&plugin.component, base_dir)?;
         let scene = instance
             .call_import_scene(&mut store, bytes, file_name)
             .map_err(|e| format!("{} plug-in failed: {}", plugin.info.name, err(e)))??;
@@ -142,7 +195,7 @@ impl PluginHost {
         let plugin = self
             .for_extension(extension, true)
             .ok_or_else(|| format!("No plug-in saves .{extension} files"))?;
-        let (mut store, instance) = self.instantiate(&plugin.component)?;
+        let (mut store, instance) = self.instantiate(&plugin.component, None)?;
         instance
             .call_export_scene(&mut store, &to_wit(scene), extension)
             .map_err(|e| format!("{} plug-in failed: {}", plugin.info.name, err(e)))?
@@ -284,5 +337,42 @@ fn to_wit(s: &scene::Scene) -> wit::Scene {
                 data: t.data.clone(),
             })
             .collect(),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::read_related;
+
+    #[test]
+    fn related_files_stay_inside_the_folder() {
+        let root = std::env::temp_dir().join(format!("vitrine-related-{}", std::process::id()));
+        let base = root.join("model");
+        std::fs::create_dir_all(base.join("tex")).unwrap();
+        std::fs::write(base.join("tex/a.png"), b"png").unwrap();
+        std::fs::write(root.join("secret.txt"), b"secret").unwrap();
+        let _ = std::fs::remove_file(base.join("escape"));
+        std::os::unix::fs::symlink(root.join("secret.txt"), base.join("escape")).unwrap();
+
+        assert_eq!(
+            read_related(&base, "tex/a.png").as_deref(),
+            Some(&b"png"[..])
+        );
+        assert_eq!(
+            read_related(&base, "./tex/a.png").as_deref(),
+            Some(&b"png"[..])
+        );
+        for bad in [
+            "../secret.txt",
+            "tex/../../secret.txt",
+            "/etc/hosts",
+            "escape",
+            "",
+            "tex",
+            "missing.png",
+        ] {
+            assert_eq!(read_related(&base, bad), None, "{bad}");
+        }
+        std::fs::remove_dir_all(&root).unwrap();
     }
 }
