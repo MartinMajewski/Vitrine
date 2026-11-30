@@ -107,15 +107,26 @@ pub(crate) fn material_layout(device: &wgpu::Device) -> wgpu::BindGroupLayout {
     })
 }
 
+/// First mip level that fits the GPU's largest texture; bigger levels are left out rather than crash.
+fn first_fitting_level(size: [u32; 2], max_dimension: u32) -> usize {
+    (0..32)
+        .find(|&l| (size[0] >> l).max(size[1] >> l) <= max_dimension)
+        .unwrap_or(31)
+}
+
 fn upload_texture(device: &wgpu::Device, queue: &wgpu::Queue, t: &DecodedTexture) -> wgpu::Texture {
+    let skip =
+        first_fitting_level(t.size, device.limits().max_texture_dimension_2d).min(t.mips.len() - 1);
+    let size = t.size.map(|d| (d >> skip).max(1));
+    let mips = &t.mips[skip..];
     let texture = device.create_texture(&wgpu::TextureDescriptor {
         label: Some("material texture"),
         size: wgpu::Extent3d {
-            width: t.size[0],
-            height: t.size[1],
+            width: size[0],
+            height: size[1],
             depth_or_array_layers: 1,
         },
-        mip_level_count: t.mips.len() as u32,
+        mip_level_count: mips.len() as u32,
         sample_count: 1,
         dimension: wgpu::TextureDimension::D2,
         format: wgpu::TextureFormat::Rgba8Unorm,
@@ -123,8 +134,8 @@ fn upload_texture(device: &wgpu::Device, queue: &wgpu::Queue, t: &DecodedTexture
         // Colour maps are read through an sRGB view, data maps (normal, roughness) linearly.
         view_formats: &[wgpu::TextureFormat::Rgba8UnormSrgb],
     });
-    for (level, data) in t.mips.iter().enumerate() {
-        let (w, h) = ((t.size[0] >> level).max(1), (t.size[1] >> level).max(1));
+    for (level, data) in mips.iter().enumerate() {
+        let (w, h) = ((size[0] >> level).max(1), (size[1] >> level).max(1));
         queue.write_texture(
             wgpu::TexelCopyTextureInfo {
                 texture: &texture,
@@ -385,5 +396,17 @@ impl Meshes {
             pass.set_index_buffer(m.indices.slice(..), wgpu::IndexFormat::Uint32);
             pass.draw_indexed(0..m.index_count, 0, 0..1);
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::first_fitting_level;
+
+    #[test]
+    fn oversized_textures_start_at_a_level_that_fits() {
+        assert_eq!(first_fitting_level([4096, 4096], 8192), 0);
+        assert_eq!(first_fitting_level([16384, 8192], 8192), 1);
+        assert_eq!(first_fitting_level([65536, 16], 8192), 3);
     }
 }

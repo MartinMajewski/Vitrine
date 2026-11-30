@@ -32,6 +32,9 @@ fn wireframe_capable_wgpu() -> eframe::egui_wgpu::WgpuConfiguration {
     setup.device_descriptor = std::sync::Arc::new(move |adapter| {
         let mut desc = base(adapter);
         desc.required_features |= adapter.features() & wgpu::Features::POLYGON_MODE_LINE;
+        // The adapter's real limits (Apple silicon: 16K textures, multi-GB buffers), not wgpu's
+        // portable defaults (8K, 256 MiB), which large scans exceed.
+        desc.required_limits = adapter.limits();
         desc
     });
     eframe::egui_wgpu::WgpuConfiguration {
@@ -175,6 +178,10 @@ impl App {
     }
 
     fn open(&mut self, path: PathBuf) {
+        // One job at a time: a second would replace the first and drop its result.
+        if self.job.is_some() {
+            return;
+        }
         let Ok(host) = self.host.clone() else { return };
         let name = file_name(&path);
         let (tx, rx) = channel();
@@ -195,6 +202,9 @@ impl App {
     }
 
     fn export_dialog(&mut self) {
+        if self.job.is_some() {
+            return;
+        }
         let (Ok(host), Some((scene, name, _))) = (self.host.clone(), &self.scene) else {
             return;
         };

@@ -332,8 +332,17 @@ impl Navigation {
             && self
                 .bounds
                 .is_some_and(|(lo, _)| lo.z + self.world.model_offset().z > 1e-3);
-        if self.mode != Mode::Orbit || self.pad.connected || cap.connected || falling {
+        // The 3D mouse driver wakes the UI on every event, so a resting cap needs no frames.
+        let cap_moving = cap.translation != Vec3::ZERO || cap.rotation != Vec3::ZERO;
+        let pad_moving = self.pad.left != glam::Vec2::ZERO
+            || self.pad.right != glam::Vec2::ZERO
+            || self.pad.zoom != 0.0;
+        let spinning = self.mode == Mode::Turntable && self.spin;
+        if self.mode == Mode::Game || spinning || cap_moving || pad_moving || falling {
             ctx.request_repaint();
+        } else if self.pad.connected {
+            // gilrs has no wake-up: look at the pad ten times a second.
+            ctx.request_repaint_after(std::time::Duration::from_millis(100));
         }
 
         let aspect = rect.width() / rect.height();
