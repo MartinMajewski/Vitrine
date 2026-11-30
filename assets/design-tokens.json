@@ -1,0 +1,56 @@
+{
+  "meta": { "name": "MartinMajewski.net Design Tokens", "version": "1.0.0", "source": "https://www.martinmajewski.net/styles.css", "mode": "dark" },
+  "color": {
+    "core": {
+      "bg":          { "value": "#05070a", "desc": "Page / app background (site --bg)" },
+      "panel":       { "value": "#0f1114eb", "desc": "Translucent panel surface (site --panel)" },
+      "surface":     { "value": "#15181c", "desc": "Opaque raised surface" },
+      "text":        { "value": "#f3f5f6", "desc": "Primary text (site --text)" },
+      "muted":       { "value": "#b8c0c4", "desc": "Secondary text (site --muted)" },
+      "line":        { "value": "#c7eeff", "desc": "Drafting line / brand ice blue (site --line, --blue)" },
+      "accent":      { "value": "#e50000", "desc": "Brand red, calls to action (site --red)" },
+      "accent-deep": { "value": "#8b0000", "desc": "Pressed / dark red" }
+    },
+    "ramp": {
+      "ice":      { "50": "#f2fbff", "100": "#e3f6ff", "200": "#c7eeff", "300": "#9fe0ff", "400": "#6ccdf7", "500": "#3db3e6", "600": "#2190c2", "700": "#176f97", "800": "#11506d", "900": "#0b3346" },
+      "red":      { "50": "#fff0f0", "100": "#ffd6d6", "200": "#ffa3a3", "300": "#ff6b6b", "400": "#ff3333", "500": "#e50000", "600": "#b80000", "700": "#8b0000", "800": "#5e0000", "900": "#350000" },
+      "graphite": { "0": "#05070a", "50": "#0a0c0f", "100": "#0f1114", "150": "#15181c", "200": "#1d2126", "300": "#2a3037", "400": "#3d454e", "500": "#5a646e", "600": "#808a93", "700": "#b8c0c4", "800": "#dde2e4", "900": "#f3f5f6" }
+    },
+    "semantic": {
+      "info":    { "value": "#6ccdf7", "desc": "Information, focus rings" },
+      "success": { "value": "#4fd58a", "desc": "Success, valid" },
+      "warning": { "value": "#ffb43d", "desc": "Warning, pending" },
+      "danger":  { "value": "#ff3333", "desc": "Error, destructive" },
+      "border":  { "value": "#c7eeff2e", "desc": "Hairline borders on dark" },
+      "hover":   { "value": "#c7eeff14", "desc": "Hover wash (site graph-paper line)" },
+      "overlay": { "value": "#05070ae0", "desc": "Modal scrim" }
+    },
+    "viewport": {
+      "background": { "value": "#05070a", "desc": "3D viewport clear colour" },
+      "grid-minor": { "value": "#c7eeff14", "desc": "Ground grid, 1 unit" },
+      "grid-major": { "value": "#c7eeff38", "desc": "Ground grid, 10 units" },
+      "axis-x":     { "value": "#ff4d4d", "desc": "X axis" },
+      "axis-y":     { "value": "#5fdc8a", "desc": "Y axis" },
+      "axis-z":     { "value": "#4da8ff", "desc": "Z axis" },
+      "selection":  { "value": "#e50000", "desc": "Selected element outline" },
+      "hover":      { "value": "#c7eeff", "desc": "Pre-selection highlight" },
+      "ghost":      { "value": "#c7eeff26", "desc": "Ghosted element tint" },
+      "wireframe":  { "value": "#c7eeffb3", "desc": "Wireframe lines" }
+    }
+  },
+  "typography": {
+    "family": { "sans": "Arial, Helvetica, sans-serif", "mono": "\"SF Mono\", Menlo, Consolas, monospace" },
+    "size":   { "xs": 11, "sm": 13, "md": 15, "lg": 18, "xl": 24, "2xl": 32, "3xl": 44 },
+    "weight": { "regular": 400, "bold": 700 },
+    "eyebrow": { "size": 12, "letterSpacing": "0.14em", "transform": "uppercase", "color": "line" }
+  },
+  "space":  { "1": 4, "2": 8, "3": 12, "4": 16, "5": 24, "6": 32, "7": 48, "8": 64 },
+  "radius": { "sm": 4, "md": 7, "lg": 14, "xl": 18, "pill": 999 },
+  "elevation": {
+    "1": "0 1px 2px rgba(0,0,0,0.45)",
+    "2": "0 8px 24px rgba(0,0,0,0.55)",
+    "3": "0 18px 48px rgba(0,0,0,0.7)"
+  },
+  "motion": { "fast": 120, "base": 200, "slow": 320, "easing": "cubic-bezier(0.2, 0, 0, 1)" },
+  "layout": { "max": 1180 }
+}
