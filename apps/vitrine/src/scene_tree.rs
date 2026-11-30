@@ -1,15 +1,18 @@
 //! Scene tree (nodes → parts → material → shader and texture leaves) and the floating preview
 //! card (owner's pick "B", 2026-11-30): texture maps with channel toggles, materials on a sphere.
+//! Node and part rows carry eye and ghost toggles (009, owner's pick "C").
 
 use eframe::egui::{self, Color32, ColorImage, RichText, TextureHandle, TextureOptions};
 use std::collections::HashMap;
-use vitrine_scene::{Material, Scene};
+use vitrine_render::PartStates;
+use vitrine_scene::{Material, PartKey, Scene};
 use vitrine_theme::color;
 
 #[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
 pub enum Item {
     Node(u32),
-    Mesh(u32),
+    /// A placed part: (node, mesh).
+    Mesh(u32, u32),
     Material(u32),
     Shader(u32),
     Texture(u32, &'static str),
@@ -23,6 +26,22 @@ const SLOTS: [&str; 5] = [
     "emissive",
 ];
 const PREVIEW: usize = 200;
+
+/// Every part placed by a node and the nodes below it.
+fn node_parts(scene: &Scene, index: u32, depth: usize) -> Vec<PartKey> {
+    let Some(node) = scene
+        .nodes
+        .get(index as usize)
+        .filter(|_| depth < MAX_DEPTH)
+    else {
+        return Vec::new();
+    };
+    let mut keys: Vec<PartKey> = node.meshes.iter().map(|&m| (index, m)).collect();
+    for &c in &node.children {
+        keys.extend(node_parts(scene, c, depth + 1));
+    }
+    keys
+}
 
 /// RGBA8 pixels and width × height.
 type Decoded = (Vec<u8>, [usize; 2]);
@@ -42,6 +61,8 @@ fn slot_texture(m: &Material, slot: &str) -> Option<u32> {
 #[derive(Default)]
 pub struct SceneTree {
     selected: Option<Item>,
+    /// Hidden, ghosted and selected parts; the renderer and picking read it.
+    pub parts: PartStates,
     /// RGBA8 decoded textures, by texture index; None when decoding failed.
     decoded: HashMap<u32, Option<Decoded>>,
     shown: Option<(Item, [bool; 4], TextureHandle)>,
@@ -71,7 +92,65 @@ impl SceneTree {
             .selectable_label(self.selected == Some(item), label)
             .clicked()
         {
-            self.selected = Some(item);
+            self.select(item);
+        }
+    }
+
+    fn select(&mut self, item: Item) {
+        self.selected = Some(item);
+        self.parts.selected = match item {
+            Item::Mesh(node, mesh) => Some((node, mesh)),
+            _ => None,
+        };
+    }
+
+    /// The part picked in the viewport, or None for a click on empty space.
+    pub fn pick(&mut self, key: Option<PartKey>) {
+        match key {
+            Some((node, mesh)) => self.select(Item::Mesh(node, mesh)),
+            None => {
+                self.selected = None;
+                self.parts.selected = None;
+            }
+        }
+    }
+
+    /// Eye and ghost toggles acting on every part in `keys`.
+    fn toggles(&mut self, ui: &mut egui::Ui, keys: &[PartKey]) {
+        if keys.is_empty() {
+            return;
+        }
+        // Arial has ●, ○ and ◊ (the emoji eye and ghost are missing from every bundled font).
+        let on = |c| color(if c { "core.line" } else { "ramp.graphite.500" });
+        let shown = keys.iter().all(|k| !self.parts.hidden.contains(k));
+        let ghosted = keys.iter().all(|k| self.parts.ghosted.contains(k));
+        let button = |ui: &mut egui::Ui, glyph: &str, active: bool, tip: &str| {
+            ui.add(egui::Button::new(RichText::new(glyph).color(on(active))).frame(false))
+                .on_hover_text(tip)
+                .clicked()
+        };
+        if button(
+            ui,
+            if shown { "●" } else { "○" },
+            shown,
+            if shown { "Hide" } else { "Show" },
+        ) {
+            for k in keys {
+                if shown {
+                    self.parts.hidden.insert(*k);
+                } else {
+                    self.parts.hidden.remove(k);
+                }
+            }
+        }
+        if button(ui, "◊", ghosted, if ghosted { "Solid" } else { "Ghost" }) {
+            for k in keys {
+                if ghosted {
+                    self.parts.ghosted.remove(k);
+                } else {
+                    self.parts.ghosted.insert(*k);
+                }
+            }
         }
     }
 
@@ -90,10 +169,13 @@ impl SceneTree {
         };
         let id = ui.make_persistent_id(("node", index, depth));
         egui::collapsing_header::CollapsingState::load_with_default_open(ui.ctx(), id, depth < 2)
-            .show_header(ui, |ui| self.leaf(ui, Item::Node(index), name.clone()))
+            .show_header(ui, |ui| {
+                self.leaf(ui, Item::Node(index), name.clone());
+                self.toggles(ui, &node_parts(scene, index, depth));
+            })
             .body(|ui| {
                 for &m in &node.meshes {
-                    self.mesh(ui, scene, m);
+                    self.mesh(ui, scene, index, m);
                 }
                 for &c in &node.children {
                     self.node(ui, scene, c, depth + 1);
@@ -101,7 +183,7 @@ impl SceneTree {
             });
     }
 
-    fn mesh(&mut self, ui: &mut egui::Ui, scene: &Scene, index: u32) {
+    fn mesh(&mut self, ui: &mut egui::Ui, scene: &Scene, node: u32, index: u32) {
         let Some(mesh) = scene.meshes.get(index as usize) else {
             return;
         };
@@ -110,13 +192,20 @@ impl SceneTree {
         } else {
             mesh.name.clone()
         };
+        let key = [(node, index)];
         let Some(mi) = mesh.material else {
-            self.leaf(ui, Item::Mesh(index), name.clone());
+            ui.horizontal(|ui| {
+                self.leaf(ui, Item::Mesh(node, index), name.clone());
+                self.toggles(ui, &key);
+            });
             return;
         };
-        let id = ui.make_persistent_id(("mesh", index));
+        let id = ui.make_persistent_id(("mesh", node, index));
         egui::collapsing_header::CollapsingState::load_with_default_open(ui.ctx(), id, false)
-            .show_header(ui, |ui| self.leaf(ui, Item::Mesh(index), name.clone()))
+            .show_header(ui, |ui| {
+                self.leaf(ui, Item::Mesh(node, index), name.clone());
+                self.toggles(ui, &key);
+            })
             .body(|ui| {
                 let Some(mat) = scene.materials.get(mi as usize) else {
                     return;
@@ -182,7 +271,7 @@ impl SceneTree {
                             ax.z
                         )));
                     }
-                    Item::Mesh(i) => {
+                    Item::Mesh(_, i) => {
                         let m = &scene.meshes[i as usize];
                         ui.label(
                             RichText::new(if m.name.is_empty() {

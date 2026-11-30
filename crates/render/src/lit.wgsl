@@ -5,8 +5,8 @@
 struct Part {
     color: vec4<f32>,
     pbr: vec4<f32>,      // x metallic, y roughness, z alpha cutoff, w alpha mode (0 opaque, 1 mask, 2 blend)
-    flags: vec4<f32>,    // x has normals, y has uvs, z has normal map
-    emissive: vec4<f32>,
+    flags: vec4<f32>,    // x has normals, y has uvs, z has normal map, w selected
+    emissive: vec4<f32>, // w ghosted
 };
 @group(2) @binding(0) var<uniform> part: Part;
 @group(2) @binding(1) var base_tex: texture_2d<f32>;
@@ -214,7 +214,10 @@ fn fs_mesh(in: MeshOut) -> LitOut {
         emissive *= emi_s;
     }
     var out: LitOut;
-    out.color = vec4<f32>(shade(in.world, n, base.rgb, metallic, rough) * occlusion + emissive, base.a);
+    var lit = shade(in.world, n, base.rgb, metallic, rough) * occlusion + emissive;
+    lit = select(lit, mix(lit, frame.selection.rgb, 0.45), part.flags.w > 0.5);
+    // Ghosted: a quarter opaque, so what is behind stays readable.
+    out.color = vec4<f32>(lit, select(base.a, 0.25, part.emissive.w > 0.5));
     out.normal = view_normal(n);
     return out;
 }

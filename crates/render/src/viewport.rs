@@ -24,6 +24,7 @@ pub struct Colors {
     pub model: [f32; 4],
     pub ground: [f32; 4],
     pub wireframe: [f32; 4],
+    pub selection: [f32; 4],
 }
 
 /// How meshes are drawn.
@@ -41,7 +42,7 @@ pub enum Display {
 #[derive(Clone, Copy, bytemuck::Pod, bytemuck::Zeroable)]
 struct FrameUniforms {
     matrices: [[[f32; 4]; 4]; 7],
-    vectors: [[f32; 4]; 21],
+    vectors: [[f32; 4]; 22],
 }
 
 struct Targets {
@@ -598,9 +599,11 @@ impl ViewportRenderer {
                 ],
                 [display, 0.0, 0.0, 0.0],
                 lin(f.colors.wireframe),
+                lin(f.colors.selection),
             ],
         };
         queue.write_buffer(&self.frame, 0, bytemuck::bytes_of(&u));
+        self.meshes.set_states(queue, &f.parts);
         let t = self.targets.as_ref().expect("ensured above");
 
         {
@@ -622,7 +625,7 @@ impl ViewportRenderer {
             if shadows_on {
                 pass.set_pipeline(&self.shadow_pipe);
                 pass.set_bind_group(0, &self.frame_group, &[]);
-                self.meshes.draw_positions(&mut pass);
+                self.meshes.draw_positions(&mut pass, &f.parts);
             }
         }
         {
@@ -659,16 +662,16 @@ impl ViewportRenderer {
             match (f.display, &self.wire_pipes) {
                 (Display::Wireframe { cull_back }, Some(wire)) => {
                     pass.set_pipeline(&wire[cull_back as usize]);
-                    self.meshes.draw(&mut pass, 2, false);
-                    self.meshes.draw(&mut pass, 2, true);
+                    self.meshes.draw(&mut pass, 2, false, &f.parts);
+                    self.meshes.draw(&mut pass, 2, true, &f.parts);
                 }
                 _ => {
                     pass.set_pipeline(&self.mesh_pipe);
-                    self.meshes.draw(&mut pass, 2, false);
+                    self.meshes.draw(&mut pass, 2, false, &f.parts);
                     // shortcut: blended parts are not sorted back to front; sort per mesh if overlapping glass looks wrong.
-                    if self.meshes.has_blended() {
+                    if self.meshes.has_blended(&f.parts) {
                         pass.set_pipeline(&self.blend_pipe);
-                        self.meshes.draw(&mut pass, 2, true);
+                        self.meshes.draw(&mut pass, 2, true, &f.parts);
                     }
                 }
             }
@@ -721,6 +724,7 @@ pub struct ViewportCallback {
     /// Viewport size in physical pixels.
     pub size_px: [u32; 2],
     pub display: Display,
+    pub parts: crate::PartStates,
 }
 
 impl egui_wgpu::CallbackTrait for ViewportCallback {

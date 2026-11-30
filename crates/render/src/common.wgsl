@@ -28,6 +28,7 @@ struct Frame {
     post: vec4<f32>,         // x exposure multiplier, y 1 = encode sRGB, zw viewport px
     display: vec4<f32>,      // x 0 textured, 1 vertex colours only, 2 wireframe
     wire_color: vec4<f32>,
+    selection: vec4<f32>,
 };
 @group(0) @binding(0) var<uniform> frame: Frame;
 
