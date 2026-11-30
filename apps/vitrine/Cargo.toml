@@ -1,0 +1,15 @@
+[package]
+name = "vitrine"
+description = "Vitrine: interactive 3D model viewer for macOS"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+vitrine-theme.workspace = true
+vitrine-render.workspace = true
+eframe.workspace = true
+glam.workspace = true
