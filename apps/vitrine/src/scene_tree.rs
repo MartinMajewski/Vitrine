@@ -116,9 +116,7 @@ impl SceneTree {
         };
         let id = ui.make_persistent_id(("mesh", index));
         egui::collapsing_header::CollapsingState::load_with_default_open(ui.ctx(), id, false)
-            .show_header(ui, |ui| {
-                self.leaf(ui, Item::Mesh(index), format!("△ {name}"))
-            })
+            .show_header(ui, |ui| self.leaf(ui, Item::Mesh(index), name.clone()))
             .body(|ui| {
                 let Some(mat) = scene.materials.get(mi as usize) else {
                     return;
