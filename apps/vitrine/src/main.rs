@@ -1,13 +1,17 @@
 use eframe::egui::{
-    self, Align2, Color32, Frame, Id, Key, KeyboardShortcut, Modifiers, RichText, Sense, Vec2,
+    self, Align2, Color32, Frame, Id, Key, KeyboardShortcut, Modifiers, RichText, Sense,
 };
 use eframe::egui_wgpu::RenderState;
+use navigation::Navigation;
 use std::path::{Path, PathBuf};
 use std::sync::mpsc::{Receiver, channel};
 use vitrine_plugin_host::PluginHost;
-use vitrine_render::{Colors, OrbitCamera, ViewportCallback, ViewportRenderer};
+use vitrine_render::{Colors, ViewportCallback, ViewportRenderer};
 use vitrine_scene::Scene;
 use vitrine_theme::color;
+
+mod gamepad;
+mod navigation;
 
 const OPEN: KeyboardShortcut = KeyboardShortcut::new(Modifiers::COMMAND, Key::O);
 const EXPORT: KeyboardShortcut =
@@ -31,13 +35,6 @@ fn main() -> eframe::Result {
     )
 }
 
-#[derive(Clone, Copy, PartialEq)]
-enum CameraMode {
-    Orbit,
-    Turntable,
-    Game,
-}
-
 /// Result of a background job.
 enum Done {
     Loaded(Box<Scene>, String),
@@ -48,8 +45,7 @@ enum Done {
 struct App {
     render_state: RenderState,
     host: Result<PluginHost, String>,
-    camera: OrbitCamera,
-    mode: CameraMode,
+    nav: Navigation,
     colors: Colors,
     scene: Option<(Scene, String, usize)>,
     job: Option<(String, Receiver<Done>)>,
@@ -79,8 +75,7 @@ impl App {
         let mut app = Self {
             render_state,
             host: PluginHost::with_builtins(),
-            camera: OrbitCamera::default(),
-            mode: CameraMode::Orbit,
+            nav: Navigation::new(),
             colors: Colors {
                 bg: rgba(color("viewport.background")),
                 grid_minor: rgba(color("viewport.grid-minor")),
@@ -188,12 +183,7 @@ impl App {
         match done {
             Done::Loaded(scene, name) => {
                 ViewportRenderer::set_scene(&self.render_state, &scene, self.colors.model);
-                if let Some((lo, hi)) = scene.bounds() {
-                    self.camera.frame(
-                        glam::Vec3::from(lo.to_array()),
-                        glam::Vec3::from(hi.to_array()),
-                    );
-                }
+                self.nav.set_scene(&scene);
                 let tris = scene.triangle_count();
                 self.scene = Some((*scene, name, tris));
                 self.message = None;
@@ -219,28 +209,19 @@ impl App {
     fn viewport(&mut self, ui: &mut egui::Ui) {
         let rect = ui.max_rect();
         let response = ui.interact(rect, Id::unique("viewport"), Sense::click_and_drag());
-        let d = response.drag_delta();
-        let delta = glam::vec2(d.x, d.y);
-        if response.dragged_by(egui::PointerButton::Primary) {
-            self.camera.orbit(delta);
-        } else if response.dragged_by(egui::PointerButton::Secondary)
-            || response.dragged_by(egui::PointerButton::Middle)
-        {
-            self.camera.pan(delta, rect.height());
-        }
-        if response.hovered() {
-            let scroll = ui.input(|i| i.smooth_scroll_delta.y + (i.zoom_delta() - 1.0) * 400.0);
-            self.camera.zoom(scroll);
-        }
+        let v = self.nav.update(ui, &response, rect);
         let callback = ViewportCallback {
-            camera: self.camera.clone(),
-            aspect: rect.width() / rect.height(),
+            view: v.view,
+            proj: v.proj,
+            eye: v.eye,
+            model: v.model,
             colors: self.colors,
         };
         ui.painter()
             .add(eframe::egui_wgpu::Callback::new_paint_callback(
                 rect, callback,
             ));
+        self.nav.game_overlay(ui.ctx(), rect);
     }
 
     fn panels(&mut self, ctx: &egui::Context) {
@@ -314,38 +295,6 @@ impl App {
             });
     }
 
-    fn mode_pill(&mut self, ctx: &egui::Context) {
-        egui::Area::new(Id::unique("mode-pill"))
-            .anchor(Align2::CENTER_BOTTOM, [0.0, -16.0])
-            .show(ctx, |ui| {
-                Frame::new()
-                    .fill(color("core.panel"))
-                    .stroke((1.0, color("semantic.border")))
-                    .corner_radius(number_u8("radius.pill"))
-                    .inner_margin(Vec2::new(4.0, 4.0))
-                    .show(ui, |ui| {
-                        ui.horizontal(|ui| {
-                            for (mode, label) in [
-                                (CameraMode::Orbit, "Orbit"),
-                                (CameraMode::Turntable, "Turntable"),
-                                (CameraMode::Game, "Game"),
-                            ] {
-                                let available = mode == CameraMode::Orbit;
-                                let r = ui.add_enabled(
-                                    available,
-                                    egui::Button::selectable(self.mode == mode, label)
-                                        .corner_radius(number_u8("radius.pill")),
-                                );
-                                if r.clicked() {
-                                    self.mode = mode;
-                                }
-                                r.on_disabled_hover_text("Arrives with feature 005");
-                            }
-                        });
-                    });
-            });
-    }
-
     fn status(&self, ctx: &egui::Context) {
         let dt = ctx.input(|i| i.stable_dt).max(1e-4);
         egui::Area::new(Id::unique("status"))
@@ -365,10 +314,6 @@ impl App {
     }
 }
 
-fn number_u8(path: &str) -> u8 {
-    vitrine_theme::number(path).min(255.0) as u8
-}
-
 impl eframe::App for App {
     fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
         let ctx = ui.ctx().clone();
@@ -378,7 +323,7 @@ impl eframe::App for App {
             .frame(Frame::NONE)
             .show(ui, |ui| self.viewport(ui));
         self.panels(&ctx);
-        self.mode_pill(&ctx);
+        self.nav.mode_pill(&ctx);
         self.status(&ctx);
     }
 }

@@ -5,7 +5,7 @@ mod grid;
 mod mesh;
 mod viewport;
 
-pub use camera::OrbitCamera;
+pub use camera::{OrbitCamera, first_person_proj, first_person_view};
 pub use viewport::{Colors, ViewportCallback, ViewportRenderer};
 
 /// Must match `NativeOptions::depth_buffer = 32` (egui-wgpu then uses Depth32Float).

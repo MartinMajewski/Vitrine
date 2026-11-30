@@ -2,6 +2,7 @@
 // a camera headlight plus sky/ground ambient. Full lighting arrives in feature 007.
 struct Frame {
     view_proj: mat4x4<f32>,
+    model: mat4x4<f32>,
     eye: vec4<f32>,
     // x = 1 when the target expects sRGB-encoded values (non-sRGB format).
     flags: vec4<f32>,
@@ -19,8 +20,9 @@ struct VOut {
 @vertex
 fn vs(@location(0) position: vec3<f32>) -> VOut {
     var out: VOut;
-    out.pos = frame.view_proj * vec4<f32>(position, 1.0);
-    out.world = position;
+    let world = frame.model * vec4<f32>(position, 1.0);
+    out.pos = frame.view_proj * world;
+    out.world = world.xyz;
     return out;
 }
 

@@ -16,3 +16,5 @@ vitrine-plugin-host.workspace = true
 eframe.workspace = true
 glam.workspace = true
 rfd = "0.18"
+vitrine-physics.workspace = true
+gilrs = "0.11"

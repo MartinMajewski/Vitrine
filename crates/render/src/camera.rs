@@ -1,42 +1,40 @@
-use glam::{Mat4, Vec2, Vec3};
+use glam::{Mat3, Mat4, Quat, Vec2, Vec3};
 
 const MAX_PITCH: f32 = 89f32.to_radians();
 const MIN_DISTANCE: f32 = 1.0;
 const MAX_DISTANCE: f32 = 100_000.0;
+const RAD_PER_POINT: f32 = 0.008;
 
-/// Orbit camera around `target`. World is Z-up, units millimetres.
+/// Camera around `target`. World is Z-up, millimetres.
+/// Local axes of `orientation`: camera looks along -Z, +Y is up on screen, eye sits on +Z.
 #[derive(Clone, Debug)]
 pub struct OrbitCamera {
     pub target: Vec3,
-    /// Radians around +Z, 0 looks from +X.
-    pub yaw: f32,
-    /// Radians above the XY plane.
-    pub pitch: f32,
+    pub orientation: Quat,
     pub distance: f32,
     pub fov_y: f32,
 }
 
 impl Default for OrbitCamera {
     fn default() -> Self {
-        Self {
+        let mut c = Self {
             target: Vec3::ZERO,
-            yaw: -55f32.to_radians(),
-            pitch: 30f32.to_radians(),
+            orientation: Quat::IDENTITY,
             distance: 600.0,
             fov_y: 45f32.to_radians(),
-        }
+        };
+        c.set_yaw_pitch(-55f32.to_radians(), 30f32.to_radians());
+        c
     }
 }
 
 impl OrbitCamera {
     pub fn eye(&self) -> Vec3 {
-        let (sy, cy) = self.yaw.sin_cos();
-        let (sp, cp) = self.pitch.sin_cos();
-        self.target + self.distance * Vec3::new(cp * cy, cp * sy, sp)
+        self.target + self.orientation * Vec3::Z * self.distance
     }
 
     pub fn view(&self) -> Mat4 {
-        Mat4::look_at_rh(self.eye(), self.target, Vec3::Z)
+        Mat4::look_at_rh(self.eye(), self.target, self.orientation * Vec3::Y)
     }
 
     pub fn proj(&self, aspect: f32) -> Mat4 {
@@ -48,19 +46,46 @@ impl OrbitCamera {
         )
     }
 
-    /// Drag delta in points.
-    pub fn orbit(&mut self, delta: Vec2) {
-        self.yaw -= delta.x * 0.008;
-        self.pitch = (self.pitch + delta.y * 0.008).clamp(-MAX_PITCH, MAX_PITCH);
+    /// Yaw around +Z (0 = eye on +X) and pitch above the XY plane of the eye direction.
+    pub fn yaw_pitch(&self) -> (f32, f32) {
+        let d = self.orientation * Vec3::Z;
+        (d.y.atan2(d.x), d.z.clamp(-1.0, 1.0).asin())
+    }
+
+    /// Upright orientation (screen up follows +Z).
+    pub fn set_yaw_pitch(&mut self, yaw: f32, pitch: f32) {
+        let pitch = pitch.clamp(-MAX_PITCH, MAX_PITCH);
+        let (sy, cy) = yaw.sin_cos();
+        let (sp, cp) = pitch.sin_cos();
+        let z = Vec3::new(cp * cy, cp * sy, sp);
+        let x = Vec3::Z.cross(z).normalize();
+        self.orientation = Quat::from_mat3(&Mat3::from_cols(x, z.cross(x), z));
+    }
+
+    /// Free rotation like a trackball: the view may roll.
+    pub fn trackball(&mut self, delta: Vec2) {
+        let up = self.orientation * Vec3::Y;
+        let right = self.orientation * Vec3::X;
+        let turn = Quat::from_axis_angle(up, -delta.x * RAD_PER_POINT)
+            * Quat::from_axis_angle(right, -delta.y * RAD_PER_POINT);
+        self.orientation = (turn * self.orientation).normalize();
+    }
+
+    /// Upright rotation around world Z; never flips over the poles.
+    pub fn turntable(&mut self, delta: Vec2) {
+        let (yaw, pitch) = self.yaw_pitch();
+        self.set_yaw_pitch(
+            yaw - delta.x * RAD_PER_POINT,
+            pitch + delta.y * RAD_PER_POINT,
+        );
     }
 
     /// Drag delta in points; `viewport_height` in points so the target follows the cursor.
     pub fn pan(&mut self, delta: Vec2, viewport_height: f32) {
         let per_point = 2.0 * self.distance * (self.fov_y * 0.5).tan() / viewport_height.max(1.0);
-        let view = self.view();
-        let right = view.row(0).truncate();
-        let up = view.row(1).truncate();
-        self.target += (-delta.x * right + delta.y * up) * per_point;
+        self.target += (-delta.x * (self.orientation * Vec3::X)
+            + delta.y * (self.orientation * Vec3::Y))
+            * per_point;
     }
 
     /// Looks at the box from the current direction so all of it fits.
@@ -77,30 +102,63 @@ impl OrbitCamera {
     }
 }
 
+/// First-person view from `eye` along yaw/pitch (same convention as `OrbitCamera::yaw_pitch`, but
+/// for the look direction).
+pub fn first_person_view(eye: Vec3, look_dir: Vec3) -> Mat4 {
+    Mat4::look_to_rh(eye, look_dir, Vec3::Z)
+}
+
+pub fn first_person_proj(fov_y: f32, aspect: f32, player_height: f32) -> Mat4 {
+    Mat4::perspective_rh(
+        fov_y,
+        aspect.max(1e-3),
+        player_height * 0.02,
+        player_height * 2000.0,
+    )
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
 
-    #[test]
-    fn eye_on_axes() {
+    fn cam(yaw: f32, pitch: f32) -> OrbitCamera {
         let mut c = OrbitCamera {
-            yaw: 0.0,
-            pitch: 0.0,
             distance: 10.0,
             ..Default::default()
         };
-        assert!(c.eye().abs_diff_eq(Vec3::new(10.0, 0.0, 0.0), 1e-4));
-        c.pitch = MAX_PITCH;
-        assert!(c.eye().z > 9.9);
+        c.set_yaw_pitch(yaw, pitch);
+        c
     }
 
     #[test]
-    fn pitch_never_flips() {
-        let mut c = OrbitCamera::default();
-        c.orbit(Vec2::new(0.0, 1e6));
-        assert_eq!(c.pitch, MAX_PITCH);
-        c.orbit(Vec2::new(0.0, -1e6));
-        assert_eq!(c.pitch, -MAX_PITCH);
+    fn eye_on_axes_and_yaw_pitch_round_trip() {
+        let c = cam(0.0, 0.0);
+        assert!(c.eye().abs_diff_eq(Vec3::new(10.0, 0.0, 0.0), 1e-4));
+        let c = cam(1.0, 0.5);
+        let (y, p) = c.yaw_pitch();
+        assert!((y - 1.0).abs() < 1e-4 && (p - 0.5).abs() < 1e-4);
+        assert!((c.orientation * Vec3::Y).z > 0.0, "upright");
+    }
+
+    #[test]
+    fn turntable_never_flips() {
+        let mut c = cam(0.0, 0.0);
+        c.turntable(Vec2::new(0.0, 1e6));
+        assert!((c.yaw_pitch().1 - MAX_PITCH).abs() < 1e-3);
+        assert!((c.orientation * Vec3::Y).z > 0.0);
+    }
+
+    #[test]
+    fn trackball_can_go_over_the_top() {
+        let mut c = cam(0.0, 0.0);
+        // 180 degrees of vertical drag.
+        c.trackball(Vec2::new(0.0, std::f32::consts::PI / RAD_PER_POINT));
+        assert!(
+            c.eye().abs_diff_eq(Vec3::new(-10.0, 0.0, 0.0), 1e-3),
+            "eye {:?}",
+            c.eye()
+        );
+        assert!((c.orientation * Vec3::Y).z < -0.99, "upside down");
     }
 
     #[test]
@@ -108,7 +166,6 @@ mod tests {
         let mut c = OrbitCamera::default();
         c.frame(Vec3::ZERO, Vec3::splat(100.0));
         assert_eq!(c.target, Vec3::splat(50.0));
-        // The bounding sphere fits in the vertical field of view.
         let radius = Vec3::splat(100.0).length() * 0.5;
         assert!(radius / c.distance <= (c.fov_y * 0.5).sin());
     }
