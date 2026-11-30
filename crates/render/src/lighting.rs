@@ -84,9 +84,9 @@ impl Lighting {
         let off = Light::new(0.0, 45.0, 0.0, [1.0; 3]);
         let base = Self {
             preset,
-            key: Light::new(40.0, 50.0, 3.0, [1.0, 0.96, 0.9]),
-            fill: Light::new(-70.0, 20.0, 0.7, [0.8, 0.88, 1.0]),
-            rim: Light::new(170.0, 35.0, 1.6, [1.0, 1.0, 1.0]),
+            key: Light::new(40.0, 50.0, 1.0, [1.0, 0.96, 0.9]),
+            fill: Light::new(-70.0, 20.0, 0.3, [0.8, 0.88, 1.0]),
+            rim: Light::new(170.0, 35.0, 0.6, [1.0, 1.0, 1.0]),
             follow_camera: true,
             sky: false,
             zenith: [0.22, 0.24, 0.27],
@@ -103,7 +103,7 @@ impl Lighting {
         match preset {
             Preset::Studio => base,
             Preset::Sky => Self {
-                key: Light::new(35.0, 42.0, 4.0, [1.0, 0.94, 0.84]),
+                key: Light::new(35.0, 42.0, 1.6, [1.0, 0.94, 0.84]),
                 fill: off,
                 rim: off,
                 follow_camera: false,
@@ -111,7 +111,7 @@ impl Lighting {
                 zenith: [0.16, 0.34, 0.78],
                 horizon: [0.62, 0.74, 0.92],
                 ground_bounce: [0.14, 0.12, 0.1],
-                ambient: 0.9,
+                ambient: 0.6,
                 ..base
             },
             Preset::Night => Self {

@@ -45,12 +45,19 @@ fn fs_ssao(in: FullOut) -> @location(0) vec4<f32> {
     return vec4<f32>(clamp(1.0 - occlusion / 16.0 * frame.ao.z, 0.0, 1.0));
 }
 
-fn aces(x: vec3<f32>) -> vec3<f32> {
-    return clamp((x * (2.51 * x + 0.03)) / (x * (2.43 * x + 0.59) + 0.14), vec3<f32>(0.0), vec3<f32>(1.0));
-}
-
-fn encode_srgb(c: vec3<f32>) -> vec3<f32> {
-    return select(1.055 * pow(c, vec3<f32>(1.0 / 2.4)) - 0.055, c * 12.92, c <= vec3<f32>(0.0031308));
+// Khronos PBR Neutral: leaves colours below ~0.76 untouched, so brand colours stay true.
+fn neutral(color: vec3<f32>) -> vec3<f32> {
+    let start = 0.76;
+    let desaturation = 0.15;
+    let x = min(color.r, min(color.g, color.b));
+    var c = color - select(0.04, x - 6.25 * x * x, x < 0.08);
+    let peak = max(c.r, max(c.g, c.b));
+    if (peak < start) { return c; }
+    let d = 1.0 - start;
+    let new_peak = 1.0 - d * d / (peak + d - start);
+    c *= new_peak / peak;
+    let g = 1.0 - 1.0 / (desaturation * (peak - new_peak) + 1.0);
+    return mix(c, vec3<f32>(new_peak), g);
 }
 
 @fragment
@@ -64,6 +71,6 @@ fn fs_composite(in: FullOut) -> @location(0) vec4<f32> {
         }
     }
     let c = textureSampleLevel(color_tex, linear_sampler, uv, 0.0).rgb * (ao / 9.0) * frame.post.x;
-    let mapped = aces(c);
-    return vec4<f32>(select(mapped, encode_srgb(mapped), frame.post.y > 0.5), 1.0);
+    let mapped = clamp(neutral(c), vec3<f32>(0.0), vec3<f32>(1.0));
+    return vec4<f32>(select(mapped, to_srgb(mapped), frame.post.y > 0.5), 1.0);
 }

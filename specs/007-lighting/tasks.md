@@ -5,4 +5,4 @@
 - [x] T004 Ground token in design repo (v1.2.0) and copy
 - [x] T005 GPU off-screen test (SC-001)
 - [x] T006 Look panel (US2) and app wiring
-- [ ] T007 Look at it in the running app — not done: the screen was locked during this session
+- [x] T007 Looked at Studio, Sky and Night in the running app (fixed grid brightness and light levels after the first look)

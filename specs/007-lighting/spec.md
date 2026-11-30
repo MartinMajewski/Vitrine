@@ -21,7 +21,7 @@ The model casts a shadow on a lit ground plane (token `viewport.ground`), and co
 - **FR-001** Physically based shading (GGX) for key, fill and rim; sky-based ambient for diffuse and reflections.
 - **FR-002** Directional shadow map fitted to the model; hard = one filtered tap, soft = 12-tap Poisson PCF.
 - **FR-003** Screen-space AO, 16 samples, blurred in the composite.
-- **FR-004** HDR rendering with exposure and ACES tone mapping.
+- **FR-004** HDR rendering with exposure and Khronos PBR Neutral tone mapping (keeps brand colours true).
 
 ## Success Criteria
 - **SC-001** Off-screen GPU test: shadows and AO darken the image; shadows never brighten it.

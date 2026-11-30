@@ -118,12 +118,13 @@ fn fs_ground(in: FullOut) -> GroundOut {
     let reach = max(4000.0, abs(frame.eye.z) * 60.0);
     let fade = (1.0 - smoothstep(0.25 * reach, reach, distance(p.xy, frame.eye.xy))) * smoothstep(0.0, 0.08, abs(view_dir.z));
 
-    var c = shade(p, vec3<f32>(0.0, 0.0, 1.0), frame.ground_albedo.rgb, 0.0, 0.9);
-    c = mix(c, frame.grid_minor.rgb, minor * frame.grid_minor.a);
-    c = mix(c, frame.grid_major.rgb, major * frame.grid_major.a);
-    c = mix(c, frame.axis_x.rgb, ax);
-    c = mix(c, frame.axis_y.rgb, ay);
-    c = mix(background, c, fade);
+    // Lines blend in display (sRGB) space, like the design tokens' alphas assume.
+    var d = to_srgb(shade(p, vec3<f32>(0.0, 0.0, 1.0), frame.ground_albedo.rgb, 0.0, 0.9));
+    d = mix(d, to_srgb(frame.grid_minor.rgb), minor * frame.grid_minor.a);
+    d = mix(d, to_srgb(frame.grid_major.rgb), major * frame.grid_major.a);
+    d = mix(d, to_srgb(frame.axis_x.rgb), ax);
+    d = mix(d, to_srgb(frame.axis_y.rgb), ay);
+    let c = mix(background, to_linear(d), fade);
 
     let clip = frame.view_proj * vec4<f32>(p, 1.0);
     var out: GroundOut;

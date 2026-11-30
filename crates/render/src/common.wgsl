@@ -49,3 +49,12 @@ fn sky_color(dir: vec3<f32>) -> vec3<f32> {
     let below = mix(frame.sky_horizon.rgb, frame.ground_bounce.rgb, smoothstep(0.0, 0.25, -up));
     return select(below, above, up >= 0.0);
 }
+
+fn to_srgb(c: vec3<f32>) -> vec3<f32> {
+    let x = max(c, vec3<f32>(0.0));
+    return select(1.055 * pow(x, vec3<f32>(1.0 / 2.4)) - 0.055, x * 12.92, x <= vec3<f32>(0.0031308));
+}
+
+fn to_linear(c: vec3<f32>) -> vec3<f32> {
+    return select(pow((c + 0.055) / 1.055, vec3<f32>(2.4)), c / 12.92, c <= vec3<f32>(0.04045));
+}

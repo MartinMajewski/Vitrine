@@ -1,5 +1,5 @@
 //! The viewport: shadow map → lit HDR scene (ground/sky + meshes, colour + view normals + depth)
-//! → SSAO → composite (AO, exposure, ACES tone mapping) into egui's target.
+//! → SSAO → composite (AO, exposure, PBR Neutral tone mapping) into egui's target.
 
 use crate::lighting::{Lighting, Shadows, light_view_proj};
 use crate::mesh::{Meshes, VERTEX_LAYOUT};
