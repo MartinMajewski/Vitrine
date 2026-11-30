@@ -5,5 +5,9 @@
 	<!-- wasmtime compiles plug-ins to machine code at run time; the hardened runtime blocks that otherwise. -->
 	<key>com.apple.security.cs.allow-unsigned-executable-memory</key>
 	<true/>
+	<!-- 3Dconnexion's driver framework (/Library/Frameworks/3DconnexionClient.framework) is signed by
+	     3Dconnexion, not by us; the hardened runtime refuses to dlopen it without this. -->
+	<key>com.apple.security.cs.disable-library-validation</key>
+	<true/>
 </dict>
 </plist>
