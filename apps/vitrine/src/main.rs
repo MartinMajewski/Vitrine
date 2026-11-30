@@ -12,6 +12,7 @@ use vitrine_theme::color;
 
 mod gamepad;
 mod navigation;
+mod scene_tree;
 
 const OPEN: KeyboardShortcut = KeyboardShortcut::new(Modifiers::COMMAND, Key::O);
 const EXPORT: KeyboardShortcut =
@@ -46,6 +47,7 @@ struct App {
     render_state: RenderState,
     host: Result<PluginHost, String>,
     nav: Navigation,
+    tree: scene_tree::SceneTree,
     colors: Colors,
     scene: Option<(Scene, String, usize)>,
     job: Option<(String, Receiver<Done>)>,
@@ -76,6 +78,7 @@ impl App {
             render_state,
             host: PluginHost::with_builtins(),
             nav: Navigation::new(),
+            tree: scene_tree::SceneTree::new(),
             colors: Colors {
                 bg: rgba(color("viewport.background")),
                 grid_minor: rgba(color("viewport.grid-minor")),
@@ -184,6 +187,7 @@ impl App {
             Done::Loaded(scene, name) => {
                 ViewportRenderer::set_scene(&self.render_state, &scene, self.colors.model);
                 self.nav.set_scene(&scene);
+                self.tree = scene_tree::SceneTree::new();
                 let tris = scene.triangle_count();
                 self.scene = Some((*scene, name, tris));
                 self.message = None;
@@ -262,9 +266,11 @@ impl App {
                     );
                 }
                 match &self.scene {
-                    Some((_, name, tris)) => {
+                    Some((scene, name, tris)) => {
                         ui.label(RichText::new(name).strong());
                         ui.label(muted(&format!("{tris} triangles")));
+                        ui.separator();
+                        self.tree.ui(ui, scene);
                     }
                     None => {
                         ui.label(muted("Open a model or drop one here."));
@@ -323,6 +329,9 @@ impl eframe::App for App {
             .frame(Frame::NONE)
             .show(ui, |ui| self.viewport(ui));
         self.panels(&ctx);
+        if let Some((scene, _, _)) = &self.scene {
+            self.tree.preview(&ctx, scene);
+        }
         self.nav.mode_pill(&ctx);
         self.status(&ctx);
     }
