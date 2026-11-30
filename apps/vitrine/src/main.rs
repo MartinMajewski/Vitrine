@@ -14,6 +14,7 @@ mod gamepad;
 mod look;
 mod navigation;
 mod scene_tree;
+mod selection;
 mod settings;
 
 /// v2: axes carry an action (006 User Story 5); v1 settings fall back to the defaults once.
@@ -131,6 +132,7 @@ impl App {
                 model: rgba(color("viewport.model")),
                 ground: rgba(color("viewport.ground")),
                 wireframe: rgba(color("viewport.wireframe")),
+                selection: rgba(color("viewport.selection")),
             },
             scene: None,
             job: None,
@@ -284,6 +286,24 @@ impl App {
         let rect = ui.max_rect();
         let response = ui.interact(rect, Id::unique("viewport"), Sense::click_and_drag());
         let v = self.nav.update(ui, &response, rect);
+        if response.clicked()
+            && self.nav.mode != navigation::Mode::Game
+            && let (Some(p), Some((scene, _, _))) = (
+                response
+                    .interact_pointer_pos()
+                    .or_else(|| ui.input(|i| i.pointer.latest_pos())),
+                &self.scene,
+            )
+        {
+            // Ray through the clicked pixel, in scene space (the model's fall offset undone).
+            let ndc = glam::vec2(
+                (p.x - rect.left()) / rect.width() * 2.0 - 1.0,
+                1.0 - (p.y - rect.top()) / rect.height() * 2.0,
+            );
+            let (near, dir) = selection::ray(v.proj * v.view * v.model, ndc);
+            self.tree
+                .pick(selection::pick(scene, near, dir, &self.tree.parts));
+        }
         let callback = ViewportCallback {
             view: v.view,
             proj: v.proj,
@@ -292,6 +312,7 @@ impl App {
             colors: self.colors,
             lighting: self.lighting.clone(),
             display: self.display,
+            parts: self.tree.parts.clone(),
             focus: self.nav.focus(),
             size_px: {
                 let px = rect.size() * ui.ctx().pixels_per_point();

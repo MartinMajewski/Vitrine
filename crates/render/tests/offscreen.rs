@@ -4,8 +4,8 @@
 use eframe::wgpu;
 use glam::{Mat4, Vec3};
 use vitrine_render::{
-    Colors, Display, Lighting, OrbitCamera, Shadows, ViewportCallback, ViewportRenderer,
-    decode_textures,
+    Colors, Display, Lighting, OrbitCamera, PartStates, Shadows, ViewportCallback,
+    ViewportRenderer, decode_textures,
 };
 use vitrine_scene::{Mesh, Node, Scene};
 
@@ -67,6 +67,24 @@ fn render_scene(
     lighting: Lighting,
     display: Display,
 ) -> Vec<u8> {
+    render_parts(
+        device,
+        queue,
+        scene,
+        lighting,
+        display,
+        PartStates::default(),
+    )
+}
+
+fn render_parts(
+    device: &wgpu::Device,
+    queue: &wgpu::Queue,
+    scene: &Scene,
+    lighting: Lighting,
+    display: Display,
+    parts: PartStates,
+) -> Vec<u8> {
     let format = wgpu::TextureFormat::Rgba8Unorm;
     let mut r = ViewportRenderer::new(device, format);
     let grey = [0.5, 0.5, 0.5, 1.0];
@@ -88,11 +106,13 @@ fn render_scene(
             model: grey,
             ground: [0.3, 0.3, 0.32, 1.0],
             wireframe: [0.0, 1.0, 0.0, 1.0],
+            selection: [0.9, 0.0, 0.0, 1.0],
         },
         lighting,
         focus: (Vec3::new(0.0, 0.0, 50.0), 90.0),
         size_px: [SIZE, SIZE],
         display,
+        parts,
     };
     let out = device.create_texture(&wgpu::TextureDescriptor {
         label: None,
@@ -372,5 +392,56 @@ fn wireframe_with_and_without_culling() {
     assert!(
         all > front,
         "back edges hidden when culling: {all} vs {front}"
+    );
+}
+
+#[test]
+fn hidden_part_leaves_no_pixels_and_selection_tints() {
+    let Some((device, queue)) = device() else {
+        return;
+    };
+    let mut empty = cube();
+    empty.nodes[0].meshes.clear();
+    let nothing = render_scene(
+        &device,
+        &queue,
+        &empty,
+        Lighting::default(),
+        Display::Textured,
+    );
+    let hidden = render_parts(
+        &device,
+        &queue,
+        &cube(),
+        Lighting::default(),
+        Display::Textured,
+        PartStates {
+            hidden: [(0, 0)].into(),
+            ..Default::default()
+        },
+    );
+    assert!(
+        hidden == nothing,
+        "a hidden part draws nothing and casts no shadow"
+    );
+
+    let plain = render(&device, &queue, Lighting::default());
+    let picked = render_parts(
+        &device,
+        &queue,
+        &cube(),
+        Lighting::default(),
+        Display::Textured,
+        PartStates {
+            selected: Some((0, 0)),
+            ..Default::default()
+        },
+    );
+    let centre = ((SIZE / 2 * SIZE + SIZE / 2) * 4) as usize;
+    assert!(
+        picked[centre] > plain[centre] + 20 && picked[centre + 1] < plain[centre + 1],
+        "selected part is tinted red: {:?} vs {:?}",
+        &picked[centre..centre + 3],
+        &plain[centre..centre + 3]
     );
 }

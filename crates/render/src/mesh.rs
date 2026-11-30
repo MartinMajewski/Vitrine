@@ -1,3 +1,4 @@
+use crate::PartStates;
 use eframe::wgpu::{self, util::DeviceExt};
 use vitrine_scene::{AlphaMode, Scene};
 
@@ -38,7 +39,16 @@ struct GpuMesh {
     index_count: u32,
     material: wgpu::BindGroup,
     blend: bool,
+    key: vitrine_scene::PartKey,
+    /// The part uniform, so selection and ghosting can be written into it.
+    part: wgpu::Buffer,
+    /// (selected, ghosted) as last written.
+    flags: (bool, bool),
 }
+
+/// Byte offsets of `flags.w` (selected) and `emissive.w` (ghosted) in the part uniform.
+const SELECTED_OFFSET: u64 = 44;
+const GHOSTED_OFFSET: u64 = 60;
 
 /// The scene's meshes on the GPU, positions in file world space (mm).
 #[derive(Default)]
@@ -301,7 +311,7 @@ impl Meshes {
                 let part_buf = buffer(
                     "part",
                     bytemuck::cast_slice(&part),
-                    wgpu::BufferUsages::UNIFORM,
+                    wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST,
                 );
                 let slot = |t: Option<&wgpu::Texture>, srgb| {
                     view(t.filter(|_| has_uv).unwrap_or(&white), srgb)
@@ -363,6 +373,9 @@ impl Meshes {
                         entries: &entries,
                     }),
                     blend: mode == 2.0,
+                    key: p.key,
+                    part: part_buf,
+                    flags: (false, false),
                 }
             })
             .collect();
@@ -373,22 +386,67 @@ impl Meshes {
         self.meshes.is_empty()
     }
 
-    pub fn has_blended(&self) -> bool {
-        self.meshes.iter().any(|m| m.blend)
+    /// Writes each part's selected and ghosted flags where they changed.
+    pub fn set_states(&mut self, queue: &wgpu::Queue, states: &PartStates) {
+        for m in &mut self.meshes {
+            let flags = (
+                states.selected == Some(m.key),
+                states.ghosted.contains(&m.key),
+            );
+            if flags != m.flags {
+                queue.write_buffer(
+                    &m.part,
+                    SELECTED_OFFSET,
+                    bytemuck::bytes_of(&(flags.0 as u8 as f32)),
+                );
+                queue.write_buffer(
+                    &m.part,
+                    GHOSTED_OFFSET,
+                    bytemuck::bytes_of(&(flags.1 as u8 as f32)),
+                );
+                m.flags = flags;
+            }
+        }
     }
 
-    /// Positions only, every mesh (shadow pass).
-    pub fn draw_positions(&self, pass: &mut wgpu::RenderPass<'_>) {
-        for m in &self.meshes {
+    /// Ghosted parts draw like blended ones: see-through, after the opaque ones.
+    fn blended(m: &GpuMesh) -> bool {
+        m.blend || m.flags.1
+    }
+
+    pub fn has_blended(&self, states: &PartStates) -> bool {
+        self.meshes
+            .iter()
+            .any(|m| Self::blended(m) && !states.hidden.contains(&m.key))
+    }
+
+    /// Positions only, shown and solid parts (shadow pass: hidden and ghosted parts cast none).
+    pub fn draw_positions(&self, pass: &mut wgpu::RenderPass<'_>, states: &PartStates) {
+        for m in self
+            .meshes
+            .iter()
+            .filter(|m| !m.flags.1 && !states.hidden.contains(&m.key))
+        {
             pass.set_vertex_buffer(0, m.vertices[0].slice(..));
             pass.set_index_buffer(m.indices.slice(..), wgpu::IndexFormat::Uint32);
             pass.draw_indexed(0..m.index_count, 0, 0..1);
         }
     }
 
-    /// Full attributes and material at `group`; `blended` picks the opaque/mask or the blended meshes.
-    pub fn draw(&self, pass: &mut wgpu::RenderPass<'_>, group: u32, blended: bool) {
-        for m in self.meshes.iter().filter(|m| m.blend == blended) {
+    /// Full attributes and material at `group` for the shown parts; `blended` picks the
+    /// opaque/mask or the blended and ghosted ones.
+    pub fn draw(
+        &self,
+        pass: &mut wgpu::RenderPass<'_>,
+        group: u32,
+        blended: bool,
+        states: &PartStates,
+    ) {
+        for m in self
+            .meshes
+            .iter()
+            .filter(|m| Self::blended(m) == blended && !states.hidden.contains(&m.key))
+        {
             pass.set_bind_group(group, &m.material, &[]);
             for (slot, b) in m.vertices.iter().enumerate() {
                 pass.set_vertex_buffer(slot as u32, b.slice(..));

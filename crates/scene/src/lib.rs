@@ -125,7 +125,13 @@ pub struct Scene {
 pub struct Placed<'a> {
     pub mesh: &'a Mesh,
     pub world: Mat4,
+    /// Which placement this is: (node index, mesh index). A mesh used by several nodes has one
+    /// key per node.
+    pub key: PartKey,
 }
+
+/// A part as placed in the scene: (node index, mesh index).
+pub type PartKey = (u32, u32);
 
 impl Scene {
     /// Checks every reference so the rest of the app can index without bounds worries.
@@ -197,8 +203,12 @@ impl Scene {
             out.extend(
                 node.meshes
                     .iter()
-                    .filter_map(|&m| self.meshes.get(m as usize))
-                    .map(|mesh| Placed { mesh, world }),
+                    .filter_map(|&m| Some((m, self.meshes.get(m as usize)?)))
+                    .map(|(m, mesh)| Placed {
+                        mesh,
+                        world,
+                        key: (i, m),
+                    }),
             );
             stack.extend(node.children.iter().map(|&c| (c, world)));
         }
