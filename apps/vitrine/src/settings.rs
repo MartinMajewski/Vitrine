@@ -134,7 +134,11 @@ fn plugin_section(ui: &mut egui::Ui, host: Option<&mut PluginHost>, notes: &mut 
         if let Some(dir) = plugin_dir() {
             ui.label(muted(&format!(
                 "Imported plug-ins live in {}",
-                dir.display()
+                dir.display().to_string().replacen(
+                    &std::env::var("HOME").unwrap_or_default(),
+                    "~",
+                    1
+                )
             )))
             .on_hover_text("Delete a file there to remove its plug-in.");
         }

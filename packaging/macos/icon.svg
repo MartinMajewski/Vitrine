@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" width="1024" height="1024">
+<!-- Vitrine icon: a V of two vectors from one grid point to two others (owner's design, 2026-11-30). -->
+<defs><clipPath id="c"><rect x="100" y="100" width="824" height="824" rx="185"/></clipPath></defs>
+<rect x="100" y="100" width="824" height="824" rx="185" fill="#05070a"/>
+<g clip-path="url(#c)" stroke="#c7eeff" stroke-opacity=".13" stroke-width="3" fill="none"><path d="M128 100V924M100 128H924"/><path d="M192 100V924M100 192H924"/><path d="M256 100V924M100 256H924"/><path d="M320 100V924M100 320H924"/><path d="M384 100V924M100 384H924"/><path d="M448 100V924M100 448H924"/><path d="M512 100V924M100 512H924"/><path d="M576 100V924M100 576H924"/><path d="M640 100V924M100 640H924"/><path d="M704 100V924M100 704H924"/><path d="M768 100V924M100 768H924"/><path d="M832 100V924M100 832H924"/><path d="M896 100V924M100 896H924"/></g>
+<g clip-path="url(#c)">
+<circle cx="256" cy="256" r="30" fill="none" stroke="#c7eeff" stroke-width="7" stroke-opacity=".45"/><circle cx="768" cy="256" r="30" fill="none" stroke="#e50000" stroke-width="7" stroke-opacity=".45"/>
+<path d="M512 768L307.9 359.8" stroke="#c7eeff" stroke-width="54" stroke-linecap="round"/><path d="M256 256L365.1 335.6L254.2 391.1Z" fill="#c7eeff"/>
+<path d="M512 768L716.1 359.8" stroke="#e50000" stroke-width="54" stroke-linecap="round"/><path d="M768 256L769.8 391.1L658.9 335.6Z" fill="#e50000"/>
+<circle cx="512" cy="768" r="38" fill="#f3f5f6"/>
+</g>
+<rect x="100.5" y="100.5" width="823" height="823" rx="185" fill="none" stroke="#c7eeff" stroke-opacity=".25" stroke-width="2"/>
+</svg>

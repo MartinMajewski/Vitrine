@@ -13,3 +13,7 @@ crates/threedx-client — vendored from SolidCraft (https://github.com/tangency-
 crates/threedx-client, MIT OR Apache-2.0, (c) 2026 SolidCraft contributors. A client of the
 3Dconnexion driver (3DxWare): loads 3DconnexionClient.framework at run time; the framework itself
 is not bundled.
+
+apps/vitrine/src/open_documents.rs — vendored from SolidCraft (https://github.com/tangency-labs/solidcraft),
+apps/solidcraft/src/open_documents.rs, MIT OR Apache-2.0, (c) 2026 SolidCraft contributors; trimmed
+to file URLs.
