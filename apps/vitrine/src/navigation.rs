@@ -1,0 +1,392 @@
+//! Camera modes (orbit, turntable, game), their input, and the game-mode overlays.
+
+use crate::gamepad::{Gamepads, PadState};
+use eframe::egui::{
+    self, Align2, Frame, Id, Key, Pos2, Rect, Response, RichText, Shape, Stroke, Vec2,
+    ViewportCommand,
+};
+use glam::{Mat4, Vec3};
+use vitrine_physics::{PlayerInput, World};
+use vitrine_render::{OrbitCamera, first_person_proj, first_person_view};
+use vitrine_scene::Scene;
+use vitrine_theme::color;
+
+#[derive(Clone, Copy, PartialEq)]
+pub enum Mode {
+    Orbit,
+    Turntable,
+    Game,
+}
+
+/// What the renderer needs this frame.
+pub struct View {
+    pub view: Mat4,
+    pub proj: Mat4,
+    pub eye: Vec3,
+    pub model: Mat4,
+}
+
+pub struct Navigation {
+    pub mode: Mode,
+    pub orbit: OrbitCamera,
+    pub spin: bool,
+    world: World,
+    pads: Gamepads,
+    pad: PadState,
+    bounds: Option<(Vec3, Vec3)>,
+    /// Model triangles for game-mode collision; handed to physics on first entry.
+    collision: Option<(Vec<Vec3>, Vec<[u32; 3]>)>,
+    error: Option<String>,
+}
+
+impl Navigation {
+    pub fn new() -> Self {
+        Self {
+            mode: Mode::Orbit,
+            orbit: OrbitCamera::default(),
+            spin: true,
+            world: World::default(),
+            pads: Gamepads::new(),
+            pad: PadState::default(),
+            bounds: None,
+            collision: None,
+            error: None,
+        }
+    }
+
+    pub fn set_scene(&mut self, scene: &Scene) {
+        self.bounds = scene.bounds();
+        let mut vertices = Vec::new();
+        let mut triangles = Vec::new();
+        for p in scene.placed() {
+            let base = vertices.len() as u32;
+            vertices.extend(
+                p.mesh
+                    .positions
+                    .as_chunks::<3>()
+                    .0
+                    .iter()
+                    .map(|v| p.world.transform_point3(Vec3::from_slice(v))),
+            );
+            let n = p.mesh.vertex_count() as u32;
+            if p.mesh.indices.is_empty() {
+                triangles
+                    .extend((0..n / 3).map(|t| [base + t * 3, base + t * 3 + 1, base + t * 3 + 2]));
+            } else {
+                triangles.extend(
+                    p.mesh
+                        .indices
+                        .as_chunks::<3>()
+                        .0
+                        .iter()
+                        .map(|t| [base + t[0], base + t[1], base + t[2]]),
+                );
+            }
+        }
+        self.collision = Some((vertices, triangles));
+        self.error = None;
+        if let Some((lo, hi)) = self.bounds {
+            self.world.set_model(lo, hi);
+            let lift = self.world.model_offset();
+            self.orbit.frame(lo + lift, hi + lift);
+        }
+        if self.mode == Mode::Game {
+            self.enter_game();
+        }
+    }
+
+    fn enter_game(&mut self) {
+        if let Some((v, t)) = self.collision.take()
+            && let Err(e) = self.world.set_model_collision(&v, t)
+        {
+            self.error = Some(e);
+        }
+        let target = self.bounds.map_or(Vec3::ZERO, |(lo, hi)| {
+            (lo + hi) * 0.5 + self.world.model_offset()
+        });
+        let (lo, hi) = self
+            .bounds
+            .unwrap_or((Vec3::splat(-100.0), Vec3::splat(100.0)));
+        let reach = (hi - lo).truncate().length() * 0.5 + self.world.player_height * 2.0;
+        let (yaw, _) = self.orbit.yaw_pitch();
+        self.world
+            .spawn_player(Vec3::new(target.x, target.y, 0.0), yaw, reach);
+    }
+
+    pub fn set_mode(&mut self, mode: Mode, ctx: &egui::Context) {
+        if mode == Mode::Game {
+            self.enter_game();
+        }
+        let grab = mode == Mode::Game;
+        ctx.send_viewport_cmd(ViewportCommand::CursorGrab(if grab {
+            egui::CursorGrab::Locked
+        } else {
+            egui::CursorGrab::None
+        }));
+        ctx.send_viewport_cmd(ViewportCommand::CursorVisible(!grab));
+        if self.mode == Mode::Game && mode != Mode::Game {
+            // Back to orbiting where the player was looking.
+            if let Some(p) = &self.world.player {
+                self.orbit
+                    .set_yaw_pitch(p.yaw + std::f32::consts::PI, -p.pitch.min(0.5) + 0.3);
+            }
+        }
+        self.mode = mode;
+    }
+
+    /// Handles input for the viewport `response` and returns the matrices to draw with.
+    pub fn update(&mut self, ui: &egui::Ui, response: &Response, rect: Rect) -> View {
+        let ctx = ui.ctx().clone();
+        let dt = ui.input(|i| i.stable_dt).min(0.1);
+        self.pad = self.pads.poll();
+        let keys = |k: Key| ui.input(|i| i.key_down(k));
+
+        if !ctx.egui_wants_keyboard_input() {
+            for (key, mode) in [
+                (Key::Num1, Mode::Orbit),
+                (Key::Num2, Mode::Turntable),
+                (Key::Num3, Mode::Game),
+            ] {
+                if ui.input(|i| i.key_pressed(key)) && self.mode != mode {
+                    self.set_mode(mode, &ctx);
+                }
+            }
+            if self.mode == Mode::Game
+                && (ui.input(|i| i.key_pressed(Key::Escape)) || self.pad.menu_pressed)
+            {
+                self.set_mode(Mode::Orbit, &ctx);
+            }
+            if self.mode != Mode::Game
+                && ui.input(|i| i.key_pressed(Key::F))
+                && let Some((lo, hi)) = self.bounds
+            {
+                let lift = self.world.model_offset();
+                self.orbit.frame(lo + lift, hi + lift);
+            }
+        }
+
+        let mut input = PlayerInput::default();
+        match self.mode {
+            Mode::Orbit | Mode::Turntable => {
+                let d = response.drag_delta();
+                let mut rotate = glam::vec2(d.x, d.y)
+                    * response.dragged_by(egui::PointerButton::Primary) as u8 as f32;
+                if !ctx.egui_wants_keyboard_input() {
+                    let arrow = |a: Key, b: Key| (keys(b) as i8 - keys(a) as i8) as f32;
+                    rotate += glam::vec2(
+                        arrow(Key::ArrowLeft, Key::ArrowRight),
+                        arrow(Key::ArrowUp, Key::ArrowDown),
+                    ) * 240.0
+                        * dt;
+                }
+                rotate += glam::vec2(self.pad.right.x, -self.pad.right.y) * 360.0 * dt;
+                if self.mode == Mode::Orbit {
+                    self.orbit.trackball(rotate);
+                } else {
+                    if self.spin && !response.dragged() && self.pad.right == glam::Vec2::ZERO {
+                        rotate.x += 0.35 / 0.008 * dt;
+                    }
+                    self.orbit.turntable(rotate);
+                }
+                if response.dragged_by(egui::PointerButton::Secondary)
+                    || response.dragged_by(egui::PointerButton::Middle)
+                {
+                    self.orbit.pan(glam::vec2(d.x, d.y), rect.height());
+                }
+                self.orbit.pan(
+                    glam::vec2(-self.pad.left.x, self.pad.left.y) * 600.0 * dt,
+                    rect.height(),
+                );
+                let mut zoom = self.pad.zoom * 900.0 * dt;
+                if response.hovered() {
+                    zoom += ui.input(|i| i.smooth_scroll_delta.y + (i.zoom_delta() - 1.0) * 400.0);
+                }
+                if !ctx.egui_wants_keyboard_input() {
+                    zoom += (keys(Key::Plus) as i8 + keys(Key::Equals) as i8
+                        - keys(Key::Minus) as i8) as f32
+                        * 600.0
+                        * dt;
+                }
+                self.orbit.zoom(zoom);
+            }
+            Mode::Game => {
+                let mouse = ui.input(|i| {
+                    i.raw.events.iter().fold(Vec2::ZERO, |acc, e| {
+                        if let egui::Event::MouseMoved(d) = e {
+                            acc + *d
+                        } else {
+                            acc
+                        }
+                    })
+                });
+                let look = glam::vec2(mouse.x, mouse.y) * 0.0025
+                    + glam::vec2(self.pad.right.x, -self.pad.right.y) * 2.5 * dt;
+                if let Some(p) = &mut self.world.player {
+                    p.yaw -= look.x;
+                    p.pitch = (p.pitch - look.y).clamp(-1.5, 1.5);
+                }
+                let axis = |a: Key, b: Key| (keys(b) as i8 - keys(a) as i8) as f32;
+                input = PlayerInput {
+                    forward: axis(Key::S, Key::W) + self.pad.left.y,
+                    right: axis(Key::A, Key::D) + self.pad.left.x,
+                    run: ui.input(|i| i.modifiers.shift) || self.pad.run,
+                    jump: keys(Key::Space) || self.pad.jump_pressed,
+                };
+            }
+        }
+        self.world.step(dt, input);
+
+        // Keep drawing while anything moves.
+        let falling = self.world.model_offset().z.abs() > 0.0
+            && self
+                .bounds
+                .is_some_and(|(lo, _)| lo.z + self.world.model_offset().z > 1e-3);
+        if self.mode != Mode::Orbit || self.pad.connected || falling {
+            ctx.request_repaint();
+        }
+
+        let aspect = rect.width() / rect.height();
+        let model = Mat4::from_translation(self.world.model_offset());
+        match (&self.world.player, self.mode) {
+            (Some(p), Mode::Game) => View {
+                view: first_person_view(p.eye(), p.look_dir()),
+                proj: first_person_proj(70f32.to_radians(), aspect, p.height),
+                eye: p.eye(),
+                model,
+            },
+            _ => View {
+                view: self.orbit.view(),
+                proj: self.orbit.proj(aspect),
+                eye: self.orbit.eye(),
+                model,
+            },
+        }
+    }
+
+    pub fn mode_pill(&mut self, ctx: &egui::Context) {
+        let pill = vitrine_theme::number("radius.pill").min(255.0) as u8;
+        egui::Area::new(Id::unique("mode-pill"))
+            .anchor(Align2::CENTER_BOTTOM, [0.0, -16.0])
+            .show(ctx, |ui| {
+                Frame::new()
+                    .fill(color("core.panel"))
+                    .stroke((1.0, color("semantic.border")))
+                    .corner_radius(pill)
+                    .inner_margin(Vec2::new(4.0, 4.0))
+                    .show(ui, |ui| {
+                        ui.horizontal(|ui| {
+                            for (mode, label, key) in [
+                                (Mode::Orbit, "Orbit", "1"),
+                                (Mode::Turntable, "Turntable", "2"),
+                                (Mode::Game, "Game", "3"),
+                            ] {
+                                let r = ui
+                                    .add(
+                                        egui::Button::selectable(self.mode == mode, label)
+                                            .corner_radius(pill),
+                                    )
+                                    .on_hover_text(format!("Key {key}"));
+                                if r.clicked() && self.mode != mode {
+                                    self.set_mode(mode, ctx);
+                                }
+                            }
+                            if self.mode == Mode::Turntable {
+                                ui.separator();
+                                ui.add(
+                                    egui::Button::selectable(self.spin, "Spin").corner_radius(pill),
+                                )
+                                .clicked()
+                                .then(|| self.spin = !self.spin);
+                            }
+                        });
+                    });
+            });
+    }
+
+    /// Crosshair and minimap while in game mode.
+    pub fn game_overlay(&self, ctx: &egui::Context, viewport: Rect) {
+        if self.mode != Mode::Game {
+            return;
+        }
+        let line = color("core.line");
+        let painter = ctx.layer_painter(egui::LayerId::new(
+            egui::Order::Foreground,
+            Id::unique("crosshair"),
+        ));
+        let c = viewport.center();
+        for (a, b) in [
+            (Vec2::new(-8.0, 0.0), Vec2::new(8.0, 0.0)),
+            (Vec2::new(0.0, -8.0), Vec2::new(0.0, 8.0)),
+        ] {
+            painter.line_segment([c + a, c + b], Stroke::new(1.5, line));
+        }
+        let Some(player) = &self.world.player else {
+            return;
+        };
+        egui::Window::new(
+            RichText::new("MAP")
+                .size(11.0)
+                .color(line)
+                .extra_letter_spacing(1.5),
+        )
+        .anchor(Align2::RIGHT_BOTTOM, [-16.0, -40.0])
+        .resizable(false)
+        .collapsible(false)
+        .show(ctx, |ui| {
+            let size = 160.0;
+            ui.set_max_width(size);
+            let (rect, _) = ui.allocate_exact_size(Vec2::splat(size), egui::Sense::hover());
+            let p = ui.painter_at(rect);
+            p.rect_stroke(
+                rect,
+                4.0,
+                Stroke::new(1.0, color("semantic.border")),
+                egui::StrokeKind::Inside,
+            );
+            // World area: model and player, square, with margin.
+            let (lo, hi) = self
+                .bounds
+                .unwrap_or((Vec3::splat(-100.0), Vec3::splat(100.0)));
+            let (lo, hi) = (
+                lo.truncate().min(player.position.truncate()),
+                hi.truncate().max(player.position.truncate()),
+            );
+            let center = (lo + hi) * 0.5;
+            let half = (hi - lo).max_element() * 0.5 * 1.25 + player.height;
+            let to_map = |w: glam::Vec2| {
+                Pos2::new(
+                    rect.center().x + (w.x - center.x) / half * size * 0.5,
+                    rect.center().y - (w.y - center.y) / half * size * 0.5,
+                )
+            };
+            if let Some((mlo, mhi)) = self.bounds {
+                p.rect_stroke(
+                    Rect::from_two_pos(to_map(mlo.truncate()), to_map(mhi.truncate())),
+                    2.0,
+                    Stroke::new(1.0, line),
+                    egui::StrokeKind::Middle,
+                );
+            }
+            let at = to_map(player.position.truncate());
+            let dir = Vec2::new(player.yaw.cos(), -player.yaw.sin());
+            let side = Vec2::new(-dir.y, dir.x);
+            p.add(Shape::convex_polygon(
+                vec![
+                    at + dir * 10.0,
+                    at - dir * 5.0 + side * 4.0,
+                    at - dir * 5.0 - side * 4.0,
+                ],
+                color("core.accent"),
+                Stroke::NONE,
+            ));
+            ui.label(
+                RichText::new("WASD · Shift run · Space jump · Esc exit")
+                    .size(11.0)
+                    .color(color("core.muted")),
+            );
+            if let Some(e) = &self.error {
+                ui.label(RichText::new(e).color(color("semantic.danger")));
+            }
+        });
+    }
+}

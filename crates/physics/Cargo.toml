@@ -1,0 +1,13 @@
+[package]
+name = "vitrine-physics"
+description = "Ground, gravity, model bodies and the game-mode player"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+glam.workspace = true
+rapier3d = "0.36"

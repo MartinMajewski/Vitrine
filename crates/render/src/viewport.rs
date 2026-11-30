@@ -1,7 +1,8 @@
 use crate::grid::{Grid, GridUniforms};
 use crate::mesh::{FrameUniforms, Meshes};
-use crate::{DEPTH_FORMAT, OrbitCamera, srgb_to_linear};
+use crate::{DEPTH_FORMAT, srgb_to_linear};
 use eframe::egui_wgpu::{self, RenderState, wgpu};
+use glam::{Mat4, Vec3};
 use vitrine_scene::Scene;
 
 /// Viewport colours as sRGB RGBA in 0..1, from design tokens.
@@ -48,8 +49,11 @@ impl ViewportRenderer {
 
 /// One frame's viewport draw, handed to egui as a paint callback.
 pub struct ViewportCallback {
-    pub camera: OrbitCamera,
-    pub aspect: f32,
+    pub view: Mat4,
+    pub proj: Mat4,
+    pub eye: Vec3,
+    /// Moves the whole scene (e.g. the model falling onto the ground).
+    pub model: Mat4,
     pub colors: Colors,
 }
 
@@ -68,8 +72,8 @@ impl egui_wgpu::CallbackTrait for ViewportCallback {
         if r.srgb_target {
             colors = colors.map(srgb_to_linear);
         }
-        let view_proj = self.camera.proj(self.aspect) * self.camera.view();
-        let eye = self.camera.eye().extend(1.0).to_array();
+        let view_proj = self.proj * self.view;
+        let eye = self.eye.extend(1.0).to_array();
         let grid = GridUniforms {
             view_proj: view_proj.to_cols_array_2d(),
             inv_view_proj: view_proj.inverse().to_cols_array_2d(),
@@ -79,6 +83,7 @@ impl egui_wgpu::CallbackTrait for ViewportCallback {
         queue.write_buffer(&r.grid.uniforms, 0, bytemuck::bytes_of(&grid));
         let frame = FrameUniforms {
             view_proj: view_proj.to_cols_array_2d(),
+            model: self.model.to_cols_array_2d(),
             eye,
             flags: [if r.srgb_target { 0.0 } else { 1.0 }, 0.0, 0.0, 0.0],
         };

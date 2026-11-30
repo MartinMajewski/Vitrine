@@ -5,6 +5,7 @@ use vitrine_scene::Scene;
 #[derive(Clone, Copy, bytemuck::Pod, bytemuck::Zeroable)]
 pub(crate) struct FrameUniforms {
     pub view_proj: [[f32; 4]; 4],
+    pub model: [[f32; 4]; 4],
     pub eye: [f32; 4],
     pub flags: [f32; 4],
 }
@@ -56,7 +57,7 @@ impl Meshes {
     }
 
     /// Replaces the GPU copy of the scene. `default_color` is linear RGBA.
-    /// shortcut: positions are baked into world space; use per-node model matrices once models move (feature 005).
+    /// Positions are baked into file world space (mm); `ViewportCallback::model` moves the whole scene.
     pub fn upload(&mut self, device: &wgpu::Device, scene: &Scene, default_color: [f32; 4]) {
         self.meshes = scene
             .placed()

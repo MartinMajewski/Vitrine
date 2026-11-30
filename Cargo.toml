@@ -13,6 +13,7 @@ vitrine-theme = { path = "crates/theme" }
 vitrine-render = { path = "crates/render" }
 vitrine-scene = { path = "crates/scene" }
 vitrine-plugin-host = { path = "crates/plugin-host" }
+vitrine-physics = { path = "crates/physics" }
 eframe = { version = "0.37", default-features = false, features = ["accesskit", "default_fonts", "wgpu", "persistence"] }
 egui = "0.37"
 glam = "0.30"
