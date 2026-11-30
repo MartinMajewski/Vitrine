@@ -1,0 +1,254 @@
+//! 3D mouse (3Dconnexion SpaceMouse or any HID multi-axis controller): a background reader and the
+//! mapping of its six axes onto the camera modes. Device axes: X right, Y towards the user, Z down,
+//! and right-handed rotations about them. The mapping is object mode: the model follows the cap.
+
+use glam::{Quat, Vec2, Vec3};
+use hidapi::{HidApi, HidDevice};
+use std::sync::mpsc::{Receiver, Sender, channel};
+use std::time::Duration;
+use vitrine_physics::PlayerInput;
+use vitrine_space_mouse::{Descriptor, FULL_SCALE, Layout, Report};
+
+/// Share of full deflection ignored: a released cap rarely reads exactly zero.
+const DEAD_ZONE: f32 = 0.06;
+/// Lifting the cap past this share of full deflection jumps in game mode.
+const LIFT_TO_JUMP: f32 = 0.5;
+/// Speeds at full deflection, as the gamepad's: points/s for pan and zoom, rad/s for rotation.
+const PAN_PER_S: f32 = 600.0;
+const ZOOM_PER_S: f32 = 900.0;
+const ROTATE_PER_S: f32 = 2.5;
+/// How often to look for a device while none is open.
+const RETRY_AFTER: Duration = Duration::from_secs(2);
+
+/// Button bits in [`MouseState::pressed`] (3Dconnexion's button 1 and 2).
+pub const LEFT: u32 = 1;
+pub const RIGHT: u32 = 2;
+
+enum Event {
+    Connected,
+    Report(Report),
+    Gone,
+}
+
+#[derive(Clone, Copy, Default)]
+pub struct MouseState {
+    pub connected: bool,
+    /// Device X, Y, Z, -1..1 after the dead zone.
+    pub translation: Vec3,
+    /// Device Rx, Ry, Rz, -1..1 after the dead zone.
+    pub rotation: Vec3,
+    /// Buttons that went down since the last poll.
+    pub pressed: u32,
+}
+
+pub struct SpaceMouse {
+    events: Receiver<Event>,
+    raw: [i16; 6],
+    buttons: u32,
+    connected: bool,
+}
+
+impl SpaceMouse {
+    /// Starts the reader thread; `wake` asks the UI for a frame when something arrives.
+    pub fn start(wake: impl Fn() + Send + 'static) -> Self {
+        let (tx, events) = channel();
+        // No thread just means no 3D mouse, like no device.
+        let _ = std::thread::Builder::new()
+            .name("space-mouse".into())
+            .spawn(move || read(&tx, wake));
+        Self {
+            events,
+            raw: [0; 6],
+            buttons: 0,
+            connected: false,
+        }
+    }
+
+    pub fn poll(&mut self) -> MouseState {
+        let mut pressed = 0;
+        for event in self.events.try_iter() {
+            match event {
+                Event::Connected => self.connected = true,
+                Event::Gone => {
+                    self.connected = false;
+                    self.raw = [0; 6];
+                    self.buttons = 0;
+                }
+                Event::Report(report) => {
+                    // Translation and rotation may come in separate reports: keep what this one lacks.
+                    for (value, new) in self.raw.iter_mut().zip(report.axes) {
+                        if let Some(new) = new {
+                            *value = new;
+                        }
+                    }
+                    if let Some(down) = report.buttons {
+                        pressed |= down & !self.buttons;
+                        self.buttons = down;
+                    }
+                }
+            }
+        }
+        let a = self.raw.map(dead_zone);
+        MouseState {
+            connected: self.connected,
+            translation: Vec3::new(a[0], a[1], a[2]),
+            rotation: Vec3::new(a[3], a[4], a[5]),
+            pressed,
+        }
+    }
+}
+
+/// Reader thread: opens the first multi-axis controller, sends its reports, and looks again every
+/// few seconds while there is none. Errors (no device, no permission) are never shown.
+/// shortcut: reads one device; follow the one in use (as SolidCraft does) if two get plugged in.
+fn read(tx: &Sender<Event>, wake: impl Fn()) {
+    let Ok(mut api) = HidApi::new() else {
+        return;
+    };
+    let send = |event| {
+        let sent = tx.send(event).is_ok();
+        wake();
+        sent
+    };
+    let mut report = [0_u8; 4097];
+    loop {
+        if let Some((device, layout)) = open(&mut api) {
+            if !send(Event::Connected) {
+                return;
+            }
+            while let Ok(size) = device.read_timeout(&mut report, 500) {
+                if let Some(decoded) = report.get(..size).and_then(|r| layout.decode(r))
+                    && !send(Event::Report(decoded))
+                {
+                    return;
+                }
+            }
+            if !send(Event::Gone) {
+                return;
+            }
+        }
+        std::thread::sleep(RETRY_AFTER);
+    }
+}
+
+fn open(api: &mut HidApi) -> Option<(HidDevice, Layout)> {
+    api.refresh_devices().ok()?;
+    // Generic Desktop / Multi-axis Controller: the motion interface of any 3D mouse.
+    api.device_list()
+        .filter(|info| info.usage_page() == 0x01 && info.usage() == 0x08)
+        .find_map(|info| {
+            let device = info.open_device(api).ok()?;
+            let mut descriptor = [0_u8; hidapi::MAX_REPORT_DESCRIPTOR_SIZE];
+            let layout = match device.get_report_descriptor(&mut descriptor) {
+                Ok(size @ 1..) => Descriptor::parse(descriptor.get(..size)?).layout(),
+                // 3Dconnexion (and Logitech's SpaceNavigator) without a readable descriptor.
+                _ if matches!(info.vendor_id(), 0x046d | 0x256f) => Some(Layout::default()),
+                _ => None,
+            }?;
+            Some((device, layout))
+        })
+}
+
+/// A raw axis as -1..1 with the dead zone cut out, so motion starts from 0 at its edge.
+fn dead_zone(raw: i16) -> f32 {
+    let v = (f32::from(raw) / f32::from(FULL_SCALE)).clamp(-1.0, 1.0);
+    v.signum() * ((v.abs() - DEAD_ZONE) / (1.0 - DEAD_ZONE)).max(0.0)
+}
+
+/// Orbit and turntable: pan delta in points (as a drag, y down) and zoom-in amount for one frame.
+/// Sliding right or away moves the model right or up; pushing down zooms in.
+pub fn pan_zoom(t: Vec3, dt: f32) -> (Vec2, f32) {
+    (Vec2::new(t.x, t.y) * PAN_PER_S * dt, t.z * ZOOM_PER_S * dt)
+}
+
+/// Orbit: the model turns as the cap does, roll included. Device to camera axes: X → X,
+/// Y (towards the user) → Z (towards the viewer), Z (down) → −Y; the camera turns the other way.
+pub fn orbit_turn(orientation: Quat, r: Vec3, dt: f32) -> Quat {
+    let model = Vec3::new(r.x, -r.z, r.y) * ROTATE_PER_S * dt;
+    (orientation * Quat::from_scaled_axis(-model)).normalize()
+}
+
+/// Turntable: yaw and pitch change. Twist turns the model around Z, tilting towards you shows its top.
+pub fn turntable_turn(r: Vec3, dt: f32) -> (f32, f32) {
+    (r.z * ROTATE_PER_S * dt, r.x * ROTATE_PER_S * dt)
+}
+
+/// Game: look delta in radians (x turns right, y looks down), like the mouse. Twist turns, tilting
+/// towards you looks up.
+pub fn game_look(r: Vec3, dt: f32) -> Vec2 {
+    Vec2::new(r.z, -r.x) * ROTATE_PER_S * dt
+}
+
+/// Game: slide to walk, lift the cap to jump.
+pub fn game_walk(t: Vec3) -> PlayerInput {
+    PlayerInput {
+        forward: -t.y,
+        right: t.x,
+        run: false,
+        jump: t.z < -LIFT_TO_JUMP,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn dead_zone_cuts_rest_and_keeps_full_scale() {
+        assert_eq!(dead_zone(0), 0.0);
+        assert_eq!(dead_zone(20), 0.0);
+        assert_eq!(dead_zone(-20), 0.0);
+        assert_eq!(dead_zone(350), 1.0);
+        assert_eq!(dead_zone(-350), -1.0);
+        assert_eq!(dead_zone(i16::MAX), 1.0);
+        assert!(dead_zone(25) > 0.0 && dead_zone(25) < 0.02);
+    }
+
+    #[test]
+    fn pan_and_zoom_follow_the_cap() {
+        let (pan, zoom) = pan_zoom(Vec3::new(1.0, -1.0, 0.5), 0.1);
+        assert!(pan.x > 0.0, "slide right moves the model right");
+        assert!(pan.y < 0.0, "slide away moves the model up");
+        assert!(zoom > 0.0, "push down zooms in");
+        assert_eq!(pan_zoom(Vec3::ONE, 0.2).0, pan_zoom(Vec3::ONE, 0.1).0 * 2.0);
+    }
+
+    #[test]
+    fn orbit_twist_turns_about_screen_up_and_roll_keeps_the_view_axis() {
+        assert_eq!(orbit_turn(Quat::IDENTITY, Vec3::ZERO, 0.1), Quat::IDENTITY);
+        // Twisting clockwise turns the model's front left: the eye goes right, up stays up.
+        let twist = orbit_turn(Quat::IDENTITY, Vec3::Z, 0.1);
+        assert!((twist * Vec3::Z).x > 0.0);
+        assert!((twist * Vec3::Y).abs_diff_eq(Vec3::Y, 1e-6));
+        // Rolling changes up on screen but not where the camera looks.
+        let roll = orbit_turn(Quat::IDENTITY, Vec3::Y, 0.1);
+        assert!((roll * Vec3::Z).abs_diff_eq(Vec3::Z, 1e-6));
+        assert!(!(roll * Vec3::Y).abs_diff_eq(Vec3::Y, 1e-3));
+        // Tilting towards you shows the top: the eye goes up.
+        assert!((orbit_turn(Quat::IDENTITY, Vec3::X, 0.1) * Vec3::Z).y > 0.0);
+    }
+
+    #[test]
+    fn turntable_and_game_turn_from_twist_and_tilt() {
+        let (yaw, pitch) = turntable_turn(Vec3::new(0.5, 1.0, 1.0), 0.1);
+        assert!(yaw > 0.0 && pitch > 0.0);
+        assert_eq!(turntable_turn(Vec3::Y, 0.1), (0.0, 0.0), "no roll");
+        let look = game_look(Vec3::new(1.0, 0.0, 1.0), 0.1);
+        assert!(
+            look.x > 0.0 && look.y < 0.0,
+            "twist turns right, tilt back looks up"
+        );
+    }
+
+    #[test]
+    fn game_walks_and_jumps_on_a_lift() {
+        let walk = game_walk(Vec3::new(0.5, -1.0, 0.0));
+        assert_eq!((walk.forward, walk.right, walk.jump), (1.0, 0.5, false));
+        assert!(!game_walk(Vec3::new(0.0, 0.0, -0.3)).jump);
+        assert!(game_walk(Vec3::new(0.0, 0.0, -0.8)).jump);
+        assert!(
+            !game_walk(Vec3::new(0.0, 0.0, 0.8)).jump,
+            "pushing down is not a jump"
+        );
+    }
+}

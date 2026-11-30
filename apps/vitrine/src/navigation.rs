@@ -1,11 +1,14 @@
 //! Camera modes (orbit, turntable, game), their input, and the game-mode overlays.
 
+mod space_mouse;
+
 use crate::gamepad::{Gamepads, PadState};
 use eframe::egui::{
     self, Align2, Frame, Id, Key, Pos2, Rect, Response, RichText, Shape, Stroke, Vec2,
     ViewportCommand,
 };
 use glam::{Mat4, Vec3};
+use space_mouse::{MouseState, SpaceMouse};
 use vitrine_physics::{PlayerInput, World};
 use vitrine_render::{OrbitCamera, first_person_proj, first_person_view};
 use vitrine_scene::Scene;
@@ -33,6 +36,9 @@ pub struct Navigation {
     world: World,
     pads: Gamepads,
     pad: PadState,
+    /// Started on the first frame, so startup never waits for HID.
+    space_mouse: Option<SpaceMouse>,
+    cap: MouseState,
     bounds: Option<(Vec3, Vec3)>,
     /// Model triangles for game-mode collision; handed to physics on first entry.
     collision: Option<(Vec<Vec3>, Vec<[u32; 3]>)>,
@@ -48,6 +54,8 @@ impl Navigation {
             world: World::default(),
             pads: Gamepads::new(),
             pad: PadState::default(),
+            space_mouse: None,
+            cap: MouseState::default(),
             bounds: None,
             collision: None,
             error: None,
@@ -122,6 +130,14 @@ impl Navigation {
             .spawn_player(Vec3::new(target.x, target.y, 0.0), yaw, reach);
     }
 
+    /// Fits the model in view (key F, 3D mouse left button).
+    fn frame_model(&mut self) {
+        if let Some((lo, hi)) = self.bounds {
+            let lift = self.world.model_offset();
+            self.orbit.frame(lo + lift, hi + lift);
+        }
+    }
+
     pub fn set_mode(&mut self, mode: Mode, ctx: &egui::Context) {
         if mode == Mode::Game {
             self.enter_game();
@@ -148,6 +164,23 @@ impl Navigation {
         let ctx = ui.ctx().clone();
         let dt = ui.input(|i| i.stable_dt).min(0.1);
         self.pad = self.pads.poll();
+        let wake = ctx.clone();
+        self.cap = self
+            .space_mouse
+            .get_or_insert_with(|| SpaceMouse::start(move || wake.request_repaint()))
+            .poll();
+        let cap = self.cap;
+        if cap.pressed & space_mouse::RIGHT != 0 {
+            let next = match self.mode {
+                Mode::Orbit => Mode::Turntable,
+                Mode::Turntable => Mode::Game,
+                Mode::Game => Mode::Orbit,
+            };
+            self.set_mode(next, &ctx);
+        }
+        if self.mode != Mode::Game && cap.pressed & space_mouse::LEFT != 0 {
+            self.frame_model();
+        }
         let keys = |k: Key| ui.input(|i| i.key_down(k));
 
         if !ctx.egui_wants_keyboard_input() {
@@ -165,12 +198,8 @@ impl Navigation {
             {
                 self.set_mode(Mode::Orbit, &ctx);
             }
-            if self.mode != Mode::Game
-                && ui.input(|i| i.key_pressed(Key::F))
-                && let Some((lo, hi)) = self.bounds
-            {
-                let lift = self.world.model_offset();
-                self.orbit.frame(lo + lift, hi + lift);
+            if self.mode != Mode::Game && ui.input(|i| i.key_pressed(Key::F)) {
+                self.frame_model();
             }
         }
 
@@ -191,12 +220,23 @@ impl Navigation {
                 rotate += glam::vec2(self.pad.right.x, -self.pad.right.y) * 360.0 * dt;
                 if self.mode == Mode::Orbit {
                     self.orbit.trackball(rotate);
+                    self.orbit.orientation =
+                        space_mouse::orbit_turn(self.orbit.orientation, cap.rotation, dt);
                 } else {
-                    if self.spin && !response.dragged() && self.pad.right == glam::Vec2::ZERO {
+                    if self.spin
+                        && !response.dragged()
+                        && self.pad.right == glam::Vec2::ZERO
+                        && cap.rotation == Vec3::ZERO
+                    {
                         rotate.x += 0.35 / 0.008 * dt;
                     }
                     self.orbit.turntable(rotate);
+                    let (yaw, pitch) = self.orbit.yaw_pitch();
+                    let (dyaw, dpitch) = space_mouse::turntable_turn(cap.rotation, dt);
+                    self.orbit.set_yaw_pitch(yaw + dyaw, pitch + dpitch);
                 }
+                let (cap_pan, cap_zoom) = space_mouse::pan_zoom(cap.translation, dt);
+                self.orbit.pan(cap_pan, rect.height());
                 if response.dragged_by(egui::PointerButton::Secondary)
                     || response.dragged_by(egui::PointerButton::Middle)
                 {
@@ -206,7 +246,7 @@ impl Navigation {
                     glam::vec2(-self.pad.left.x, self.pad.left.y) * 600.0 * dt,
                     rect.height(),
                 );
-                let mut zoom = self.pad.zoom * 900.0 * dt;
+                let mut zoom = self.pad.zoom * 900.0 * dt + cap_zoom;
                 if response.hovered() {
                     zoom += ui.input(|i| i.smooth_scroll_delta.y + (i.zoom_delta() - 1.0) * 400.0);
                 }
@@ -229,17 +269,22 @@ impl Navigation {
                     })
                 });
                 let look = glam::vec2(mouse.x, mouse.y) * 0.0025
-                    + glam::vec2(self.pad.right.x, -self.pad.right.y) * 2.5 * dt;
+                    + glam::vec2(self.pad.right.x, -self.pad.right.y) * 2.5 * dt
+                    + space_mouse::game_look(cap.rotation, dt);
                 if let Some(p) = &mut self.world.player {
                     p.yaw -= look.x;
                     p.pitch = (p.pitch - look.y).clamp(-1.5, 1.5);
                 }
                 let axis = |a: Key, b: Key| (keys(b) as i8 - keys(a) as i8) as f32;
+                let walk = space_mouse::game_walk(cap.translation);
                 input = PlayerInput {
-                    forward: axis(Key::S, Key::W) + self.pad.left.y,
-                    right: axis(Key::A, Key::D) + self.pad.left.x,
+                    forward: axis(Key::S, Key::W) + self.pad.left.y + walk.forward,
+                    right: axis(Key::A, Key::D) + self.pad.left.x + walk.right,
                     run: ui.input(|i| i.modifiers.shift) || self.pad.run,
-                    jump: keys(Key::Space) || self.pad.jump_pressed,
+                    jump: keys(Key::Space)
+                        || self.pad.jump_pressed
+                        || walk.jump
+                        || cap.pressed & space_mouse::LEFT != 0,
                 };
             }
         }
@@ -250,7 +295,7 @@ impl Navigation {
             && self
                 .bounds
                 .is_some_and(|(lo, _)| lo.z + self.world.model_offset().z > 1e-3);
-        if self.mode != Mode::Orbit || self.pad.connected || falling {
+        if self.mode != Mode::Orbit || self.pad.connected || cap.connected || falling {
             ctx.request_repaint();
         }
 

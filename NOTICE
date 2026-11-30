@@ -1,0 +1,10 @@
+Vitrine
+Copyright (c) 2026 Martin Majewski.
+Licensed under the MIT License or the Apache License, Version 2.0, at your option.
+
+Third-party code
+
+crates/space-mouse/src/descriptor.rs (and parts of crates/space-mouse/src/lib.rs) are taken from
+SolidCraft, crates/space-mouse (https://github.com/tangency-labs/solidcraft, commit 85708d1e).
+Copyright (c) 2026 SolidCraft contributors. Licensed under the MIT License or the Apache License,
+Version 2.0, at your option.
