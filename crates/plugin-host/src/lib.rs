@@ -2,6 +2,7 @@
 //! no filesystem, network, environment or arguments; capped memory and run time.
 //! The only file access is `read-related-file`: single files inside the opened file's folder.
 
+use std::collections::HashSet;
 use std::io::Read;
 use std::path::{Component as PathPart, Path, PathBuf};
 use std::sync::Arc;
@@ -78,8 +79,11 @@ impl WasiView for State {
     }
 }
 
+#[derive(Clone)]
 pub struct Plugin {
     pub info: PluginInfo,
+    /// Compiled into the app (false: imported by the user).
+    pub builtin: bool,
     component: Component,
 }
 
@@ -89,6 +93,8 @@ pub struct PluginHost {
     engine: Engine,
     linker: Arc<Linker<State>>,
     plugins: Arc<Vec<Plugin>>,
+    /// Ids of plug-ins switched off in Settings.
+    disabled: Arc<HashSet<String>>,
 }
 
 impl PluginHost {
@@ -116,6 +122,7 @@ impl PluginHost {
             engine,
             linker: Arc::new(linker),
             plugins: Arc::default(),
+            disabled: Arc::default(),
         };
         let plugins = builtins::BUILTINS
             .iter()
@@ -129,7 +136,11 @@ impl PluginHost {
         let component = Component::new(&self.engine, wasm).map_err(err)?;
         let (mut store, plugin) = self.instantiate(&component, None)?;
         let info = plugin.call_info(&mut store).map_err(err)?;
-        Ok(Plugin { info, component })
+        Ok(Plugin {
+            info,
+            builtin: true,
+            component,
+        })
     }
 
     fn instantiate(
@@ -156,15 +167,69 @@ impl PluginHost {
         &self.plugins
     }
 
+    /// Compiles a plug-in the user picked and adds it. Refuses one whose id is already installed.
+    pub fn add(&mut self, wasm: &[u8]) -> Result<PluginInfo, String> {
+        let mut plugin = self
+            .load(wasm)
+            .map_err(|e| format!("Not a Vitrine format plug-in: {e}"))?;
+        if let Some(existing) = self.plugins.iter().find(|p| p.info.id == plugin.info.id) {
+            return Err(format!(
+                "{} ({}) is already installed",
+                existing.info.name, existing.info.id
+            ));
+        }
+        plugin.builtin = false;
+        let info = plugin.info.clone();
+        Arc::make_mut(&mut self.plugins).push(plugin);
+        Ok(info)
+    }
+
+    /// Adds every `.wasm` in `dir`; returns the files that could not be added and why.
+    pub fn load_dir(&mut self, dir: &Path) -> Vec<(PathBuf, String)> {
+        let Ok(entries) = std::fs::read_dir(dir) else {
+            return Vec::new();
+        };
+        let mut paths: Vec<PathBuf> = entries
+            .filter_map(|e| Some(e.ok()?.path()))
+            .filter(|p| p.extension().is_some_and(|x| x == "wasm"))
+            .collect();
+        paths.sort();
+        paths
+            .into_iter()
+            .filter_map(|path| {
+                let result = std::fs::read(&path)
+                    .map_err(|e| e.to_string())
+                    .and_then(|bytes| self.add(&bytes));
+                result.err().map(|e| (path, e))
+            })
+            .collect()
+    }
+
+    pub fn is_enabled(&self, id: &str) -> bool {
+        !self.disabled.contains(id)
+    }
+
+    pub fn set_enabled(&mut self, id: &str, enabled: bool) {
+        let disabled = Arc::make_mut(&mut self.disabled);
+        if enabled {
+            disabled.remove(id);
+        } else {
+            disabled.insert(id.to_owned());
+        }
+    }
+
     fn for_extension(&self, ext: &str, export: bool) -> Option<&Plugin> {
         let ext = ext.to_ascii_lowercase();
-        self.plugins.iter().find(|p| {
-            (if export {
-                p.info.can_export
-            } else {
-                p.info.can_import
-            }) && p.info.extensions.contains(&ext)
-        })
+        self.plugins
+            .iter()
+            .filter(|p| self.is_enabled(&p.info.id))
+            .find(|p| {
+                (if export {
+                    p.info.can_export
+                } else {
+                    p.info.can_import
+                }) && p.info.extensions.contains(&ext)
+            })
     }
 
     /// Imports a file's bytes with the plug-in that claims its extension. The result is validated.
@@ -342,7 +407,36 @@ fn to_wit(s: &scene::Scene) -> wit::Scene {
 
 #[cfg(test)]
 mod tests {
-    use super::read_related;
+    use super::{PluginHost, builtins, read_related};
+
+    #[test]
+    fn disabled_plugins_are_not_used_and_duplicates_are_refused() {
+        let mut host = PluginHost::with_builtins().unwrap();
+        let cube = b"solid c\nfacet normal 0 0 1\nouter loop\nvertex 0 0 0\nvertex 1 0 0\nvertex 0 1 0\nendloop\nendfacet\nendsolid c\n";
+        let scene = host.import(cube, "c.stl", None).unwrap();
+        host.set_enabled("net.martinmajewski.vitrine.stl", false);
+        assert_eq!(
+            host.import(cube, "c.stl", None).unwrap_err(),
+            "No plug-in opens .stl files"
+        );
+        assert_eq!(
+            host.export(&scene, "stl").unwrap_err(),
+            "No plug-in saves .stl files"
+        );
+        host.set_enabled("net.martinmajewski.vitrine.stl", true);
+        assert!(host.import(cube, "c.stl", None).is_ok());
+
+        let installed = host.plugins().len();
+        for wasm in builtins::BUILTINS {
+            assert!(host.add(wasm).unwrap_err().contains("already installed"));
+        }
+        assert!(
+            host.add(b"\0asm garbage")
+                .unwrap_err()
+                .starts_with("Not a Vitrine format plug-in")
+        );
+        assert_eq!(host.plugins().len(), installed, "nothing was added");
+    }
 
     #[test]
     fn related_files_stay_inside_the_folder() {
