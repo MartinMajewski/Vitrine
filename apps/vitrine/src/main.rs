@@ -16,7 +16,8 @@ mod navigation;
 mod scene_tree;
 mod settings;
 
-const CAP_SETTINGS_KEY: &str = "cap_settings";
+/// v2: axes carry an action (006 User Story 5); v1 settings fall back to the defaults once.
+const CAP_SETTINGS_KEY: &str = "cap_settings.v2";
 
 const OPEN: KeyboardShortcut = KeyboardShortcut::new(Modifiers::COMMAND, Key::O);
 const SETTINGS: KeyboardShortcut = KeyboardShortcut::new(Modifiers::COMMAND, Key::Comma);

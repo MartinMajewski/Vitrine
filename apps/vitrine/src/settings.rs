@@ -1,7 +1,7 @@
 //! The Settings window. Section "3D mouse" (006, owner's pick "A"): one row per axis with a live
-//! deflection bar, Reverse, the speed at full deflection and the response curve.
+//! deflection bar, the camera action it drives, Reverse, the speed at full deflection and the curve.
 
-use crate::navigation::cap_settings::{AXIS_NAMES, CapSettings, Curve, SpeedScale, shape};
+use crate::navigation::cap_settings::{AXIS_NAMES, Action, CapSettings, Curve, SpeedScale, shape};
 use eframe::egui::{self, Align2, Pos2, Rect, RichText, Sense, Shape, Stroke, Vec2};
 use vitrine_theme::color;
 
@@ -36,8 +36,8 @@ pub fn window(
             curve_graph(ui);
         });
         ui.add_space(4.0);
-        egui::Grid::new("cap axes").num_columns(5).spacing([12.0, 6.0]).striped(true).show(ui, |ui| {
-            for h in ["Axis", "Live", "Reverse", "Full deflection", "Curve"] {
+        egui::Grid::new("cap axes").num_columns(6).spacing([12.0, 6.0]).striped(true).show(ui, |ui| {
+            for h in ["Axis", "Live", "Action", "Reverse", "Full deflection", "Curve"] {
                 ui.label(muted(h));
             }
             ui.end_row();
@@ -45,9 +45,21 @@ pub fn window(
                 let a = &mut s.axes[i];
                 ui.label(*name);
                 live_bar(ui, live[i]);
+                let before = a.action;
+                egui::ComboBox::from_id_salt(("cap action", i)).selected_text(a.action.label()).width(110.0).show_ui(ui, |ui| {
+                    for action in Action::ALL {
+                        ui.selectable_value(&mut a.action, action, action.label());
+                    }
+                });
+                // m/s and °/s don't convert into each other: start the new kind at its default.
+                if a.action.is_turn() != before.is_turn() {
+                    a.full_speed = a.action.default_speed();
+                }
                 ui.checkbox(&mut a.reversed, "");
                 ui.horizontal(|ui| {
-                    if i < 3 {
+                    if a.action == Action::None {
+                        ui.label(muted("–"));
+                    } else if !a.action.is_turn() {
                         ui.add(egui::DragValue::new(&mut a.full_speed).speed(0.005).range(0.001..=20.0).fixed_decimals(3).suffix(" m/s"));
                         let hint = match s.scale {
                             SpeedScale::Absolute => format!("{:.0} mm/s", a.full_speed * 1000.0),

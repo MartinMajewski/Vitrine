@@ -1,9 +1,67 @@
-//! Per-axis 3D mouse settings (006, User Story 4): reverse, speed at full deflection and response
-//! curve. Axes in device order: X, Y, Z (translation), Rx, Ry, Rz (rotation).
+//! Per-axis 3D mouse settings (006, User Stories 4 and 5): what each physical axis does, reverse,
+//! speed at full deflection and response curve. Axes in device order: X, Y, Z, Rx, Ry, Rz.
 
+use glam::Vec2;
 use serde::{Deserialize, Serialize};
 
-pub const AXIS_NAMES: [&str; 6] = ["Pan X", "Pan Y", "Zoom Z", "Tilt Rx", "Roll Ry", "Twist Rz"];
+pub const AXIS_NAMES: [&str; 6] = [
+    "X  left / right",
+    "Y  away / towards",
+    "Z  up / down",
+    "Rx  tilt",
+    "Ry  roll",
+    "Rz  twist",
+];
+
+/// Turns a device axis into its natural direction: X right, Y away from you, Z up (the device
+/// reports Y towards you and Z down); rotations as the device reports them.
+const NATURAL: [f32; 6] = [1.0, -1.0, -1.0, 1.0, 1.0, 1.0];
+
+/// What a physical axis does to the camera. Moves are along the camera's own axes.
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Serialize, Deserialize)]
+pub enum Action {
+    None,
+    MoveRight,
+    MoveUp,
+    MoveForward,
+    Pitch,
+    Yaw,
+    Roll,
+}
+
+impl Action {
+    pub const ALL: [Action; 7] = [
+        Action::MoveRight,
+        Action::MoveUp,
+        Action::MoveForward,
+        Action::Pitch,
+        Action::Yaw,
+        Action::Roll,
+        Action::None,
+    ];
+
+    pub fn label(self) -> &'static str {
+        match self {
+            Action::None => "None",
+            Action::MoveRight => "Move right",
+            Action::MoveUp => "Move up",
+            Action::MoveForward => "Move forward",
+            Action::Pitch => "Pitch",
+            Action::Yaw => "Yaw",
+            Action::Roll => "Roll",
+        }
+    }
+
+    /// Turns take °/s, moves m/s.
+    pub fn is_turn(self) -> bool {
+        matches!(self, Action::Pitch | Action::Yaw | Action::Roll)
+    }
+
+    /// Full-deflection speed a fresh axis gets for this action.
+    pub fn default_speed(self) -> f32 {
+        if self.is_turn() { 143.0 } else { 0.5 }
+    }
+}
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Serialize, Deserialize)]
 pub enum Curve {
@@ -27,8 +85,9 @@ pub fn shape(curve: Curve, v: f32) -> f32 {
 
 #[derive(Clone, Copy, PartialEq, Debug, Serialize, Deserialize)]
 pub struct AxisSettings {
+    pub action: Action,
     pub reversed: bool,
-    /// At full deflection: m/s for X, Y, Z; °/s for Rx, Ry, Rz.
+    /// At full deflection: m/s for moves, °/s for turns.
     pub full_speed: f32,
     pub curve: Curve,
 }
@@ -48,24 +107,48 @@ pub struct CapSettings {
 }
 
 impl Default for CapSettings {
-    /// Matches the fixed mapping the 3D mouse had before these settings.
+    /// X moves right, Y (pushed away) forward, Z (lifted) up; tilt pitches, roll rolls, twist yaws.
     fn default() -> Self {
-        let axis = |full_speed| AxisSettings {
+        let axis = |action: Action, full_speed| AxisSettings {
+            action,
             reversed: false,
             full_speed,
             curve: Curve::Linear,
         };
         Self {
             axes: [
-                axis(0.5),
-                axis(0.5),
-                axis(1.0),
-                axis(143.0),
-                axis(143.0),
-                axis(143.0),
+                axis(Action::MoveRight, 0.5),
+                axis(Action::MoveForward, 1.0),
+                axis(Action::MoveUp, 0.5),
+                axis(Action::Pitch, 143.0),
+                axis(Action::Roll, 143.0),
+                axis(Action::Yaw, 143.0),
             ],
             scale: SpeedScale::PerMetre,
         }
+    }
+}
+
+/// One frame of camera motion from the cap.
+#[derive(Clone, Copy, Default, PartialEq, Debug)]
+pub struct Motion {
+    /// Camera moves along its right and up axes, mm.
+    pub slide: Vec2,
+    /// Camera moves along its forward axis (towards the target), mm.
+    pub forward: f32,
+    /// Radians.
+    pub pitch: f32,
+    pub yaw: f32,
+    pub roll: f32,
+    /// Game mode: full-size-person speed to the right and forward, m/s.
+    pub walk: Vec2,
+    /// Game mode: how far the axes mapped to Move up are deflected upwards, -1..1.
+    pub lift: f32,
+}
+
+impl Motion {
+    pub fn turns(&self) -> bool {
+        self.pitch != 0.0 || self.yaw != 0.0 || self.roll != 0.0
     }
 }
 
@@ -78,7 +161,7 @@ impl CapSettings {
         })
     }
 
-    /// Full-deflection speed of translation axis `i` in scene millimetres per second.
+    /// Full-deflection speed of axis `i` as a move, in scene millimetres per second.
     pub fn mm_per_s(&self, i: usize, camera_distance_mm: f32) -> f32 {
         let mps = self.axes[i].full_speed;
         match self.scale {
@@ -88,9 +171,34 @@ impl CapSettings {
         }
     }
 
-    /// Full-deflection speed of rotation axis `i` (3..6) in rad/s.
-    pub fn rad_per_s(&self, i: usize) -> f32 {
-        self.axes[i].full_speed.to_radians()
+    /// The cap's motion for one frame of `dt` seconds. Axes sharing an action add up.
+    pub fn motion(&self, raw: [f32; 6], camera_distance_mm: f32, dt: f32) -> Motion {
+        let shaped = self.apply(raw);
+        let mut m = Motion::default();
+        for (i, a) in self.axes.iter().enumerate() {
+            let v = shaped[i] * NATURAL[i];
+            let mm = v * self.mm_per_s(i, camera_distance_mm) * dt;
+            let rad = v * a.full_speed.to_radians() * dt;
+            match a.action {
+                Action::None => {}
+                Action::MoveRight => {
+                    m.slide.x += mm;
+                    m.walk.x += v * a.full_speed;
+                }
+                Action::MoveUp => {
+                    m.slide.y += mm;
+                    m.lift += v;
+                }
+                Action::MoveForward => {
+                    m.forward += mm;
+                    m.walk.y += v * a.full_speed;
+                }
+                Action::Pitch => m.pitch += rad,
+                Action::Yaw => m.yaw += rad,
+                Action::Roll => m.roll += rad,
+            }
+        }
+        m
     }
 }
 
@@ -137,13 +245,58 @@ mod tests {
         s.scale = SpeedScale::Absolute;
         assert_eq!(s.mm_per_s(0, 500.0), s.mm_per_s(0, 5000.0));
         assert!((s.mm_per_s(0, 1.0) - 200.0).abs() < 1e-3);
-        assert!((s.rad_per_s(5) - 143f32.to_radians()).abs() < 1e-6);
+    }
+
+    #[test]
+    fn default_mapping_moves_the_camera_like_the_cap() {
+        let s = CapSettings {
+            scale: SpeedScale::Absolute,
+            ..Default::default()
+        };
+        // Device reports: X right +, Y towards you +, Z down +.
+        let lift = s.motion([0.0, 0.0, -1.0, 0.0, 0.0, 0.0], 1000.0, 0.1);
+        assert!(
+            (lift.slide.y - 50.0).abs() < 1e-3 && lift.forward == 0.0,
+            "lifting moves up 0.5 m/s × 0.1 s"
+        );
+        assert!(lift.lift > 0.9);
+        let away = s.motion([0.0, -1.0, 0.0, 0.0, 0.0, 0.0], 1000.0, 0.1);
+        assert!(
+            (away.forward - 100.0).abs() < 1e-3 && away.slide == Vec2::ZERO,
+            "pushing away moves forward"
+        );
+        assert!((away.walk.y - 1.0).abs() < 1e-6, "walks forward at 1 m/s");
+        let right = s.motion([1.0, 0.0, 0.0, 0.0, 0.0, 0.0], 1000.0, 0.1);
+        assert!(right.slide.x > 0.0);
+        let twist = s.motion([0.0, 0.0, 0.0, 0.0, 0.0, 1.0], 1000.0, 0.1);
+        assert!((twist.yaw - 143f32.to_radians() * 0.1).abs() < 1e-5 && twist.pitch == 0.0);
+    }
+
+    #[test]
+    fn axes_can_be_remapped_and_share_an_action() {
+        let mut s = CapSettings::default();
+        s.axes[2] = AxisSettings {
+            action: Action::Yaw,
+            reversed: false,
+            full_speed: 90.0,
+            curve: Curve::Linear,
+        };
+        s.axes[5].action = Action::Yaw;
+        let m = s.motion([0.0, 0.0, -1.0, 0.0, 0.0, 1.0], 1000.0, 1.0);
+        assert_eq!(m.slide, Vec2::ZERO, "Z no longer moves");
+        assert!(
+            (m.yaw - (90f32 + 143.0).to_radians()).abs() < 1e-4,
+            "Z and Rz add up"
+        );
+        s.axes[5].action = Action::None;
+        assert!((s.motion([0.0; 6], 1000.0, 1.0).yaw).abs() < 1e-9);
     }
 
     #[test]
     fn serde_round_trip() {
         let mut s = CapSettings::default();
         s.axes[4] = AxisSettings {
+            action: Action::None,
             reversed: true,
             full_speed: 30.0,
             curve: Curve::Degressive,
