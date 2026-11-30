@@ -19,7 +19,7 @@ UI colours, radii, spacing and typography come from `assets/design-tokens.json`,
 
 ## Platform and Security
 - macOS 27.2+, Apple silicon first. Rust edition 2024, egui/eframe 0.37, wgpu 30 (the SolidCraft stack).
-- Plug-ins get bytes in and return data: no filesystem, network, environment or arguments (WASI clocks and random stay available). Memory (2 GiB) and run time (60 s) are limited; every returned scene is validated by the host.
+- Plug-ins get bytes in and return data: no filesystem (except `read-related-file`, limited to the opened file's folder), network, environment or arguments (WASI clocks and random stay available). Memory (2 GiB) and run time (60 s) are limited; every returned scene is validated by the host.
 - Secrets (Meshy API key, signing identities) live in the macOS Keychain or environment, never in git.
 - Signing: ad-hoc by default; Developer ID + notarization when `VITRINE_SIGN_ID` and a notarytool profile exist.
 
@@ -30,4 +30,4 @@ UI colours, radii, spacing and typography come from `assets/design-tokens.json`,
 ## Governance
 This constitution overrides other practice. Amendments are a commit that edits this file and states why. `AGENTS.md` holds day-to-day rules and must not contradict it.
 
-**Version**: 1.0.1 | **Ratified**: 2026-11-30 | **Last Amended**: 2026-11-30
+**Version**: 1.0.2 | **Ratified**: 2026-11-30 | **Last Amended**: 2026-11-30
