@@ -1,0 +1,15 @@
+[package]
+name = "vitrine-plugin-host"
+description = "Runs Vitrine format plug-ins (WASM components) in a sandbox"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+vitrine-scene.workspace = true
+glam.workspace = true
+wasmtime = { version = "51", default-features = false, features = ["component-model", "cranelift", "runtime", "std", "parallel-compilation"] }
+wasmtime-wasi = { version = "51", default-features = false, features = ["p2"] }

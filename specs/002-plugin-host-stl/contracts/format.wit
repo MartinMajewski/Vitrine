@@ -1,0 +1,97 @@
+/// Vitrine format plug-in contract. A plug-in turns file bytes into a scene and back.
+/// It gets no filesystem, network or environment: the host passes bytes in and out.
+///
+/// Conventions: right-handed, Z-up. Lengths are in the scene's `unit-meters`
+/// (0.001 = millimetres); the host converts. Matrices are 16 floats, column-major.
+package vitrine:format@0.1.0;
+
+interface types {
+    /// Index into `scene.textures`.
+    type texture-ref = u32;
+
+    enum alpha-mode { opaque, mask, blend }
+
+    record material {
+        name: string,
+        /// Linear RGBA.
+        base-color: tuple<f32, f32, f32, f32>,
+        base-color-texture: option<texture-ref>,
+        metallic: f32,
+        roughness: f32,
+        /// glTF layout: G = roughness, B = metallic.
+        metallic-roughness-texture: option<texture-ref>,
+        normal-texture: option<texture-ref>,
+        occlusion-texture: option<texture-ref>,
+        /// Linear RGB.
+        emissive: tuple<f32, f32, f32>,
+        emissive-texture: option<texture-ref>,
+        alpha-mode: alpha-mode,
+        alpha-cutoff: f32,
+        double-sided: bool,
+    }
+
+    record texture {
+        name: string,
+        /// e.g. "image/png", "image/jpeg".
+        mime-type: string,
+        /// Encoded image bytes.
+        data: list<u8>,
+    }
+
+    /// One drawable part. Triangle list.
+    record mesh {
+        name: string,
+        /// xyz per vertex.
+        positions: list<f32>,
+        /// xyz per vertex, or empty (host shades flat).
+        normals: list<f32>,
+        /// Linear RGBA per vertex, or empty.
+        colors: list<f32>,
+        /// uv per vertex, or empty.
+        uvs: list<f32>,
+        /// Three per triangle; empty means positions are already a triangle list.
+        indices: list<u32>,
+        /// Index into `scene.materials`.
+        material: option<u32>,
+    }
+
+    record node {
+        name: string,
+        /// Local transform, column-major 4x4.
+        transform: list<f32>,
+        /// Indices into `scene.meshes`.
+        meshes: list<u32>,
+        /// Indices into `scene.nodes`.
+        children: list<u32>,
+    }
+
+    record scene {
+        name: string,
+        unit-meters: f32,
+        /// Indices into `nodes` that have no parent.
+        roots: list<u32>,
+        nodes: list<node>,
+        meshes: list<mesh>,
+        materials: list<material>,
+        textures: list<texture>,
+    }
+
+    record plugin-info {
+        /// Reverse-DNS id, e.g. "net.martinmajewski.vitrine.stl".
+        id: string,
+        name: string,
+        version: string,
+        /// Lower-case, without dot.
+        extensions: list<string>,
+        can-import: bool,
+        can-export: bool,
+    }
+}
+
+world format-plugin {
+    use types.{scene, plugin-info};
+
+    export info: func() -> plugin-info;
+    export import-scene: func(data: list<u8>, file-name: string) -> result<scene, string>;
+    export export-scene: func(scene: scene, extension: string) -> result<list<u8>, string>;
+}

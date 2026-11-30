@@ -1,0 +1,13 @@
+[package]
+name = "vitrine-plugin-stl"
+description = "STL import and export for Vitrine"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+wit-bindgen.workspace = true
+stl_io = "0.11"
