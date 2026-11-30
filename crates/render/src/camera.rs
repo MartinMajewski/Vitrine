@@ -88,6 +88,16 @@ impl OrbitCamera {
             * per_point;
     }
 
+    /// Moves the target along the view's right and up axes, in scene millimetres.
+    pub fn slide(&mut self, right_up_mm: Vec2) {
+        self.target += self.orientation * Vec3::new(right_up_mm.x, right_up_mm.y, 0.0);
+    }
+
+    /// Moves the eye towards the target by `mm` (negative backs away), clamped.
+    pub fn dolly(&mut self, mm: f32) {
+        self.distance = (self.distance - mm).clamp(MIN_DISTANCE, MAX_DISTANCE);
+    }
+
     /// Looks at the box from the current direction so all of it fits.
     pub fn frame(&mut self, lo: Vec3, hi: Vec3) {
         self.target = (lo + hi) * 0.5;
@@ -168,6 +178,22 @@ mod tests {
         assert_eq!(c.target, Vec3::splat(50.0));
         let radius = Vec3::splat(100.0).length() * 0.5;
         assert!(radius / c.distance <= (c.fov_y * 0.5).sin());
+    }
+
+    #[test]
+    fn slide_and_dolly_move_exact_millimetres() {
+        let mut c = OrbitCamera::default();
+        let (eye, right) = (c.eye(), c.orientation * Vec3::X);
+        c.slide(Vec2::new(25.0, 0.0));
+        assert!(
+            c.target.abs_diff_eq(right * 25.0, 1e-3)
+                && (c.eye() - eye).abs_diff_eq(right * 25.0, 1e-3)
+        );
+        let d = c.distance;
+        c.dolly(100.0);
+        assert!((c.distance - (d - 100.0)).abs() < 1e-3);
+        c.dolly(1e9);
+        assert_eq!(c.distance, MIN_DISTANCE);
     }
 
     #[test]

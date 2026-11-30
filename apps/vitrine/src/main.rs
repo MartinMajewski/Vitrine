@@ -14,8 +14,12 @@ mod gamepad;
 mod look;
 mod navigation;
 mod scene_tree;
+mod settings;
+
+const CAP_SETTINGS_KEY: &str = "cap_settings";
 
 const OPEN: KeyboardShortcut = KeyboardShortcut::new(Modifiers::COMMAND, Key::O);
+const SETTINGS: KeyboardShortcut = KeyboardShortcut::new(Modifiers::COMMAND, Key::Comma);
 const EXPORT: KeyboardShortcut =
     KeyboardShortcut::new(Modifiers::COMMAND.plus(Modifiers::SHIFT), Key::S);
 
@@ -68,6 +72,7 @@ struct App {
     render_state: RenderState,
     host: Result<PluginHost, String>,
     nav: Navigation,
+    settings_open: bool,
     tree: scene_tree::SceneTree,
     lighting: vitrine_render::Lighting,
     display: vitrine_render::Display,
@@ -108,6 +113,7 @@ impl App {
             render_state,
             host: PluginHost::with_builtins(),
             nav: Navigation::new(),
+            settings_open: false,
             tree: scene_tree::SceneTree::new(),
             lighting: vitrine_render::Lighting::default(),
             display: vitrine_render::Display::Textured,
@@ -127,6 +133,13 @@ impl App {
             message: None,
         };
         // `vitrine model.stl` opens a file at launch.
+        // Unreadable or missing settings fall back to the defaults.
+        if let Some(saved) = cc
+            .storage
+            .and_then(|st| eframe::get_value(st, CAP_SETTINGS_KEY))
+        {
+            app.nav.cap_settings = saved;
+        }
         if let Some(path) = std::env::args_os().nth(1) {
             app.open(path.into());
         }
@@ -246,6 +259,9 @@ impl App {
         }
         if ctx.input_mut(|i| i.consume_shortcut(&EXPORT)) {
             self.export_dialog();
+        }
+        if ctx.input_mut(|i| i.consume_shortcut(&SETTINGS)) {
+            self.settings_open = !self.settings_open;
         }
         let dropped = ctx.input(|i| i.raw.dropped_files.first().map(|f| f.path().to_path_buf()));
         if let Some(path) = dropped {
@@ -378,6 +394,10 @@ impl eframe::App for App {
         navigation::shutdown_space_mouse();
     }
 
+    fn save(&mut self, storage: &mut dyn eframe::Storage) {
+        eframe::set_value(storage, CAP_SETTINGS_KEY, &self.nav.cap_settings);
+    }
+
     fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
         let ctx = ui.ctx().clone();
         self.handle_input(&ctx);
@@ -390,6 +410,17 @@ impl eframe::App for App {
             self.tree.preview(&ctx, scene);
         }
         self.nav.mode_pill(&ctx);
+        if std::mem::take(&mut self.nav.settings_requested) {
+            self.settings_open = true;
+        }
+        let (live, connected) = (self.nav.cap_live, self.nav.cap_connected());
+        settings::window(
+            &ctx,
+            &mut self.settings_open,
+            &mut self.nav.cap_settings,
+            live,
+            connected,
+        );
         self.status(&ctx);
     }
 }

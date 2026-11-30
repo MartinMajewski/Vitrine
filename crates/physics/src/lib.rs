@@ -22,6 +22,9 @@ pub struct PlayerInput {
     pub right: f32,
     pub run: bool,
     pub jump: bool,
+    /// Walking speed of a full-size person in m/s; the walker moves proportionally to its height.
+    /// None uses the built-in walk and run speeds.
+    pub speed_mps: Option<f32>,
 }
 
 pub struct Player {
@@ -243,7 +246,10 @@ impl World {
         let forward = Vec3::new(cy, sy, 0.0);
         let right = Vec3::new(sy, -cy, 0.0);
         let wish = (forward * input.forward + right * input.right).clamp_length_max(1.0);
-        let speed = if input.run { 3000.0 } else { 1400.0 } * s;
+        let speed = input
+            .speed_mps
+            .map_or(if input.run { 3000.0 } else { 1400.0 }, |v| v * 1000.0)
+            * s;
         if p.grounded && input.jump {
             p.vz = (2.0 * g * 0.45 * p.height).sqrt();
         }
@@ -388,6 +394,28 @@ mod tests {
         );
         let x = w.player.as_ref().unwrap().position.x;
         assert!(x > 150.0, "stopped outside the cube, x = {x}");
+    }
+
+    #[test]
+    fn speed_scales_with_the_walker() {
+        // A 180 mm walker (a tenth of a person) at 2 m/s full-size covers 200 mm in one second.
+        let mut w = World::default();
+        w.set_model(Vec3::ZERO, Vec3::splat(540.0));
+        assert_eq!(w.player_height, 180.0);
+        w.spawn_player(Vec3::new(5000.0, 0.0, 0.0), std::f32::consts::PI, 0.0);
+        run(&mut w, 0.5, PlayerInput::default()); // land
+        let x0 = w.player.as_ref().unwrap().position.x;
+        run(
+            &mut w,
+            1.0,
+            PlayerInput {
+                forward: 1.0,
+                speed_mps: Some(2.0),
+                ..Default::default()
+            },
+        );
+        let moved = (w.player.as_ref().unwrap().position.x - x0).abs();
+        assert!((moved - 200.0).abs() < 10.0, "moved {moved} mm");
     }
 
     #[test]

@@ -10,9 +10,10 @@
 - [x] T-fix2 In the signed bundle the framework still failed to load (NotInstalled): the hardened runtime's library validation refuses 3Dconnexion-signed code. Added `com.apple.security.cs.disable-library-validation` (as SolidCraft does). Verified with a temporary event log: driver connects, axes and buttons stream while the cap moves.
 
 ## Extension: axis settings (User Story 4)
-- [ ] T020 Settings model, curves, units + tests (FR-010..013)
-- [ ] T021 Camera slide/dolly + tests
-- [ ] T022 Physics walker speed from m/s + test (FR-014)
-- [ ] T023 Cap mapping uses settings
-- [ ] T024 Settings window (table, live bars, curve graph), ⌘, and gear
-- [ ] T025 Persistence (FR-015); bundle, check in the app
+- [x] T020 Settings model, curves, units + tests (FR-010..013)
+- [x] T021 Camera slide/dolly + tests
+- [x] T022 Physics walker speed from m/s + test (FR-014)
+- [x] T023 Cap mapping uses settings
+- [x] T024 Settings window (table, live bars, curve graph), ⌘, and gear
+- [x] T025 Persistence (FR-015); bundle, check in the app
+- Checked in the app: Settings opens with ⌘, and the mode-pill button; live bars follow the real cap; settings survive a relaunch. The gear glyph is missing from the font, so the button reads "Settings".

@@ -4448,6 +4448,8 @@ dependencies = [
  "hidapi",
  "image",
  "rfd",
+ "serde",
+ "serde_json",
  "vitrine-3dx-client",
  "vitrine-physics",
  "vitrine-plugin-host",
