@@ -154,11 +154,14 @@ impl App {
             .anchor(Align2::RIGHT_BOTTOM, [-16.0, -16.0])
             .interactable(false)
             .show(ctx, |ui| {
-                ui.label(
-                    RichText::new(format!("{:.0} fps", 1.0 / dt))
-                        .monospace()
-                        .size(11.0)
-                        .color(color("ramp.graphite.600")),
+                ui.add(
+                    egui::Label::new(
+                        RichText::new(format!("{:.0} fps", 1.0 / dt))
+                            .monospace()
+                            .size(11.0)
+                            .color(color("ramp.graphite.600")),
+                    )
+                    .extend(),
                 );
             });
     }
