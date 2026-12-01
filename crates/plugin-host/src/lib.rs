@@ -256,15 +256,45 @@ impl PluginHost {
         Ok(scene)
     }
 
-    pub fn export(&self, scene: &scene::Scene, extension: &str) -> Result<Vec<u8>, String> {
+    /// Exports with the plug-in that claims `file_name`'s extension. Related file names are checked.
+    pub fn export(&self, scene: &scene::Scene, file_name: &str) -> Result<Exported, String> {
+        let ext = file_name
+            .rsplit_once('.')
+            .map(|(_, e)| e)
+            .unwrap_or_default();
         let plugin = self
-            .for_extension(extension, true)
-            .ok_or_else(|| format!("No plug-in saves .{extension} files"))?;
+            .for_extension(ext, true)
+            .ok_or_else(|| format!("No plug-in saves .{ext} files"))?;
         let (mut store, instance) = self.instantiate(&plugin.component, None)?;
-        instance
-            .call_export_scene(&mut store, &to_wit(scene), extension)
-            .map_err(|e| format!("{} plug-in failed: {}", plugin.info.name, err(e)))?
+        let out = instance
+            .call_export_scene(&mut store, &to_wit(scene), file_name)
+            .map_err(|e| format!("{} plug-in failed: {}", plugin.info.name, err(e)))??;
+        // macOS file names are case-insensitive.
+        let mut seen = HashSet::from([file_name.to_lowercase()]);
+        for f in &out.related {
+            if !safe_related_name(&f.name) || !seen.insert(f.name.to_lowercase()) {
+                return Err(format!(
+                    "{} plug-in may not write \"{}\"",
+                    plugin.info.name, f.name
+                ));
+            }
+        }
+        Ok(Exported {
+            data: out.data,
+            related: out.related.into_iter().map(|f| (f.name, f.data)).collect(),
+        })
     }
+}
+
+/// What an export writes: the chosen file, and plain-named files beside it (an OBJ's MTL and textures).
+pub struct Exported {
+    pub data: Vec<u8>,
+    pub related: Vec<(String, Vec<u8>)>,
+}
+
+/// Trust boundary: a plug-in may only name a plain, visible file in the export's folder.
+fn safe_related_name(name: &str) -> bool {
+    !name.is_empty() && !name.starts_with('.') && !name.contains(['/', '\\', ':', '\0'])
 }
 
 fn err(e: impl std::fmt::Display) -> String {
@@ -407,7 +437,27 @@ fn to_wit(s: &scene::Scene) -> wit::Scene {
 
 #[cfg(test)]
 mod tests {
-    use super::{PluginHost, builtins, read_related};
+    use super::{PluginHost, builtins, read_related, safe_related_name};
+
+    #[test]
+    fn related_export_names_are_plain_files() {
+        for ok in ["kart.mtl", "kart texture.png", "a.b.jpg"] {
+            assert!(safe_related_name(ok), "{ok}");
+        }
+        for bad in [
+            "",
+            ".hidden",
+            "..",
+            "../x.png",
+            "tex/a.png",
+            "/etc/x",
+            "a\\b",
+            "a:b",
+            "a\0b",
+        ] {
+            assert!(!safe_related_name(bad), "{bad}");
+        }
+    }
 
     #[test]
     fn disabled_plugins_are_not_used_and_duplicates_are_refused() {
@@ -420,7 +470,7 @@ mod tests {
             "No plug-in opens .stl files"
         );
         assert_eq!(
-            host.export(&scene, "stl").unwrap_err(),
+            host.export(&scene, "c.stl").err().unwrap(),
             "No plug-in saves .stl files"
         );
         host.set_enabled("net.martinmajewski.vitrine.stl", true);

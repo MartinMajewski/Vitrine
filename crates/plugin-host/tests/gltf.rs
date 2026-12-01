@@ -46,7 +46,7 @@ fn glb_round_trip() {
     let h = host();
     let bytes = std::fs::read(dir().join("tri.gltf")).unwrap();
     let scene = h.import(&bytes, "tri.gltf", None).unwrap();
-    let glb = h.export(&scene, "glb").unwrap();
+    let glb = h.export(&scene, "out.glb").unwrap().data;
     assert_eq!(&glb[..4], b"glTF");
     let again = h.import(&glb, "again.glb", None).unwrap();
     assert_eq!(again.triangle_count(), 1);
@@ -60,7 +60,7 @@ fn glb_round_trip() {
         .import(include_bytes!("fixtures/cube-ascii.stl"), "c.stl", None)
         .unwrap();
     let back = h
-        .import(&h.export(&stl, "glb").unwrap(), "c.glb", None)
+        .import(&h.export(&stl, "out.glb").unwrap().data, "c.glb", None)
         .unwrap();
     assert_eq!(back.triangle_count(), 12);
     let ((a, b), (c, d)) = (stl.bounds().unwrap(), back.bounds().unwrap());

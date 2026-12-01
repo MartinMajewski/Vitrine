@@ -4,7 +4,7 @@
 ///
 /// Conventions: right-handed, Z-up. Lengths are in the scene's `unit-meters`
 /// (0.001 = millimetres); the host converts. Matrices are 16 floats, column-major.
-package vitrine:format@0.1.0;
+package vitrine:format@0.2.0;
 
 interface types {
     /// Index into `scene.textures`.
@@ -77,6 +77,19 @@ interface types {
         textures: list<texture>,
     }
 
+    /// A file written beside the exported one (an OBJ's MTL and textures).
+    record related-file {
+        /// Plain file name, no folders; the host rejects anything else.
+        name: string,
+        data: list<u8>,
+    }
+
+    record exported {
+        /// The file the user chose.
+        data: list<u8>,
+        related: list<related-file>,
+    }
+
     record plugin-info {
         /// Reverse-DNS id, e.g. "net.martinmajewski.vitrine.stl".
         id: string,
@@ -90,7 +103,7 @@ interface types {
 }
 
 world format-plugin {
-    use types.{scene, plugin-info};
+    use types.{scene, plugin-info, exported};
 
     /// Reads a file next to the one being imported (an OBJ's MTL and textures,
     /// a .gltf's buffers and images). `name` is relative to the opened file's
@@ -101,5 +114,6 @@ world format-plugin {
 
     export info: func() -> plugin-info;
     export import-scene: func(data: list<u8>, file-name: string) -> result<scene, string>;
-    export export-scene: func(scene: scene, extension: string) -> result<list<u8>, string>;
+    /// `file-name` is the chosen file's name (no folder), e.g. "kart.obj".
+    export export-scene: func(scene: scene, file-name: string) -> result<exported, string>;
 }

@@ -74,6 +74,8 @@ enum Done {
         PathBuf,
         Vec<Option<vitrine_render::DecodedTexture>>,
     ),
+    /// Export bytes ready; `clashes` are related files that exist with other content.
+    Exported(PathBuf, Box<vitrine_plugin_host::Exported>, Vec<String>),
     Saved(String),
     Failed(String),
 }
@@ -278,20 +280,70 @@ impl App {
         let Some(path) = dialog.save_file() else {
             return;
         };
-        let ext = path
-            .extension()
-            .map(|e| e.to_string_lossy().to_lowercase())
-            .unwrap_or_default();
         let scene = scene.clone();
         let (tx, rx) = channel();
         std::thread::spawn(move || {
-            let done = match host.export(&scene, &ext).and_then(|bytes| {
-                std::fs::write(&path, bytes)
-                    .map_err(|e| format!("Can't write {}: {e}", file_name(&path)))
-            }) {
-                Ok(()) => Done::Saved(format!("Saved {}", file_name(&path))),
+            let done = match host.export(&scene, &file_name(&path)) {
+                Ok(out) => {
+                    let dir = path.parent().unwrap_or(Path::new("."));
+                    let clashes = out
+                        .related
+                        .iter()
+                        .filter(|(n, d)| std::fs::read(dir.join(n)).is_ok_and(|old| old != *d))
+                        .map(|(n, _)| n.clone())
+                        .collect();
+                    Done::Exported(path, Box::new(out), clashes)
+                }
                 Err(e) => Done::Failed(e),
             };
+            let _ = tx.send(done);
+        });
+        self.job = Some(("Exporting…".into(), rx));
+    }
+
+    /// Writes an export and its related files, after asking before replacing different ones.
+    fn write_export(
+        &mut self,
+        path: PathBuf,
+        out: vitrine_plugin_host::Exported,
+        clashes: &[String],
+    ) {
+        if !clashes.is_empty() {
+            let replace = rfd::MessageDialog::new()
+                .set_level(rfd::MessageLevel::Warning)
+                .set_title("Replace files?")
+                .set_description(format!(
+                    "Exporting {} also writes {} beside it, replacing the existing file{}.",
+                    file_name(&path),
+                    clashes.join(", "),
+                    if clashes.len() == 1 { "" } else { "s" }
+                ))
+                .set_buttons(rfd::MessageButtons::OkCancelCustom(
+                    "Replace".into(),
+                    "Cancel".into(),
+                ))
+                .show();
+            let yes = match replace {
+                rfd::MessageDialogResult::Ok => true,
+                rfd::MessageDialogResult::Custom(label) => label == "Replace",
+                _ => false,
+            };
+            if !yes {
+                self.message = Some(("Export cancelled".into(), false));
+                return;
+            }
+        }
+        let (tx, rx) = channel();
+        std::thread::spawn(move || {
+            let dir = path.parent().unwrap_or(Path::new(".")).to_path_buf();
+            let done = std::iter::once((path.clone(), &out.data))
+                .chain(out.related.iter().map(|(n, d)| (dir.join(n), d)))
+                .try_for_each(|(p, d)| {
+                    std::fs::write(&p, d).map_err(|e| format!("Can't write {}: {e}", file_name(&p)))
+                })
+                .map_or_else(Done::Failed, |()| {
+                    Done::Saved(format!("Saved {}", file_name(&path)))
+                });
             let _ = tx.send(done);
         });
         self.job = Some(("Exporting…".into(), rx));
@@ -332,6 +384,7 @@ impl App {
                 self.scene = Some((*scene, name, tris));
                 self.message = None;
             }
+            Done::Exported(path, out, clashes) => self.write_export(path, *out, &clashes),
             Done::Saved(msg) => self.message = Some((msg, false)),
             Done::Failed(msg) => self.message = Some((msg, true)),
         }

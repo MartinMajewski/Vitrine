@@ -1,10 +1,10 @@
-//! Wavefront OBJ import (with MTL and diffuse textures read beside the file), geometry-only export.
+//! Wavefront OBJ import and export, with an MTL and diffuse textures beside the file.
 
 wit_bindgen::generate!({ world: "format-plugin", path: "../../wit" });
 
 use std::fmt::Write;
 use std::io::Cursor;
-use vitrine::format::types::{AlphaMode, Material, Mesh, Node, Texture};
+use vitrine::format::types::{AlphaMode, Material, Mesh, Node, RelatedFile, Texture};
 
 const IDENTITY: [f32; 16] = [
     1., 0., 0., 0., 0., 1., 0., 0., 0., 0., 1., 0., 0., 0., 0., 1.,
@@ -136,8 +136,30 @@ impl Guest for Obj {
     }
 
     /// shortcut: geometry only, no MTL; write materials when the contract can return several files.
-    fn export_scene(scene: Scene, _extension: String) -> Result<Vec<u8>, String> {
+    fn export_scene(scene: Scene, file_name: String) -> Result<Exported, String> {
+        let stem = file_name.rsplit_once('.').map_or(&*file_name, |(s, _)| s);
+        let stem = if stem.is_empty() { "model" } else { stem };
+        let mtl_file = format!("{}.mtl", no_spaces(stem));
+        let materials = unique(
+            scene.materials.iter().map(|m| no_spaces(&m.name)).collect(),
+            &[],
+            |i| format!("material_{i}"),
+        );
+        let images = unique(
+            scene
+                .textures
+                .iter()
+                .map(|t| no_spaces(t.name.rsplit(['/', '\\']).next().unwrap_or_default()))
+                .map(|n| if n.starts_with('.') || !n.contains('.') { String::new() } else { n })
+                .collect(),
+            &[&file_name, &mtl_file],
+            |i| format!("{}_{i}.{}", no_spaces(stem), image_ext(&scene.textures[i].mime_type)),
+        );
+
         let mut out = String::from("# Vitrine OBJ export, millimetres\n");
+        if !scene.materials.is_empty() {
+            let _ = writeln!(out, "mtllib {mtl_file}");
+        }
         let mut base = 1usize;
         for (mesh, world) in placed(&scene) {
             let n = mesh.positions.len() / 3;
@@ -151,6 +173,9 @@ impl Guest for Obj {
                     &mesh.name
                 }
             );
+            if let Some(name) = mesh.material.and_then(|m| materials.get(m as usize)) {
+                let _ = writeln!(out, "usemtl {name}");
+            }
             for p in mesh.positions.as_chunks::<3>().0 {
                 let [x, y, z] = apply(&world, [p[0], p[1], p[2]], 1.0);
                 let _ = writeln!(out, "v {x} {y} {z}");
@@ -187,7 +212,74 @@ impl Guest for Obj {
             }
             base += n;
         }
-        Ok(out.into_bytes())
+
+        let mut related = Vec::new();
+        if !scene.materials.is_empty() {
+            let mut mtl = String::from("# Vitrine MTL export\n");
+            for (m, name) in scene.materials.iter().zip(&materials) {
+                let (r, g, b, a) = m.base_color;
+                let _ = writeln!(mtl, "\nnewmtl {name}\nKd {r} {g} {b}");
+                if a < 1.0 {
+                    let _ = writeln!(mtl, "d {a}");
+                }
+                if let Some(t) = m.base_color_texture {
+                    let _ = writeln!(mtl, "map_Kd {}", images[t as usize]);
+                }
+            }
+            related.push(RelatedFile {
+                name: mtl_file,
+                data: mtl.into_bytes(),
+            });
+        }
+        // Only diffuse maps: MTL import reads nothing else.
+        let mut used: Vec<u32> = scene
+            .materials
+            .iter()
+            .filter_map(|m| m.base_color_texture)
+            .collect();
+        used.sort_unstable();
+        used.dedup();
+        for t in used {
+            related.push(RelatedFile {
+                name: images[t as usize].clone(),
+                data: scene.textures[t as usize].data.clone(),
+            });
+        }
+        Ok(Exported {
+            data: out.into_bytes(),
+            related,
+        })
+    }
+}
+
+fn no_spaces(name: &str) -> String {
+    name.split_whitespace().collect::<Vec<_>>().join("_")
+}
+
+/// `names` with empty ones, duplicates and `taken` replaced by `alt(index)`.
+fn unique(names: Vec<String>, taken: &[&str], alt: impl Fn(usize) -> String) -> Vec<String> {
+    let mut seen: std::collections::HashSet<String> =
+        taken.iter().map(|t| t.to_string()).collect();
+    names
+        .into_iter()
+        .enumerate()
+        .map(|(i, n)| {
+            let n = if n.is_empty() || seen.contains(&n) {
+                alt(i)
+            } else {
+                n
+            };
+            seen.insert(n.clone());
+            n
+        })
+        .collect()
+}
+
+fn image_ext(mime: &str) -> &str {
+    match mime.rsplit('/').next().unwrap_or_default() {
+        "jpeg" => "jpg",
+        "" => "png",
+        ext => ext,
     }
 }
 

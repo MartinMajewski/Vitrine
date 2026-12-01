@@ -187,7 +187,7 @@ impl Guest for Gltf {
         })
     }
 
-    fn export_scene(scene: Scene, _extension: String) -> Result<Vec<u8>, String> {
+    fn export_scene(scene: Scene, _file_name: String) -> Result<Exported, String> {
         let mut out = Bin::default();
         let mut meshes = Vec::new();
         for m in &scene.meshes {
@@ -284,6 +284,10 @@ impl Guest for Gltf {
             bin: Some(Cow::Owned(bin)),
         }
         .to_vec()
+        .map(|data| Exported {
+            data,
+            related: vec![],
+        })
         .map_err(|e| e.to_string())
     }
 }
