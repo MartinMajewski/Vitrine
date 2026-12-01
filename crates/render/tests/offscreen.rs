@@ -85,13 +85,25 @@ fn render_parts(
     display: Display,
     parts: PartStates,
 ) -> Vec<u8> {
+    let mut cam = OrbitCamera::default();
+    cam.frame(Vec3::new(-50., -50., 0.), Vec3::new(50., 50., 100.));
+    cam.distance *= 1.6;
+    render_from(device, queue, scene, lighting, display, parts, cam)
+}
+
+fn render_from(
+    device: &wgpu::Device,
+    queue: &wgpu::Queue,
+    scene: &Scene,
+    lighting: Lighting,
+    display: Display,
+    parts: PartStates,
+    cam: OrbitCamera,
+) -> Vec<u8> {
     let format = wgpu::TextureFormat::Rgba8Unorm;
     let mut r = ViewportRenderer::new(device, format);
     let grey = [0.5, 0.5, 0.5, 1.0];
     r.upload(device, queue, scene, &decode_textures(scene), grey);
-    let mut cam = OrbitCamera::default();
-    cam.frame(Vec3::new(-50., -50., 0.), Vec3::new(50., 50., 100.));
-    cam.distance *= 1.6;
     let f = ViewportCallback {
         view: cam.view(),
         proj: cam.proj(1.0),
@@ -443,5 +455,49 @@ fn hidden_part_leaves_no_pixels_and_selection_tints() {
         "selected part is tinted red: {:?} vs {:?}",
         &picked[centre..centre + 3],
         &plain[centre..centre + 3]
+    );
+}
+
+#[test]
+fn model_shows_through_the_grid_from_below() {
+    let Some((device, queue)) = device() else {
+        return;
+    };
+    let mut cam = OrbitCamera::default();
+    cam.frame(Vec3::new(-50., -50., 0.), Vec3::new(50., 50., 100.));
+    cam.distance *= 1.6;
+    let (yaw, _) = cam.yaw_pitch();
+    cam.set_yaw_pitch(yaw, -25f32.to_radians());
+    assert!(cam.eye().z < 0.0, "camera is under the grid");
+    let mut empty = cube();
+    empty.nodes[0].meshes.clear();
+    // No shadows or AO: only the cube itself can make the two pictures differ.
+    let light = Lighting {
+        shadows: Shadows::Off,
+        ao: false,
+        ..Lighting::default()
+    };
+    let look = |scene: &Scene| {
+        render_from(
+            &device,
+            &queue,
+            scene,
+            light.clone(),
+            Display::Textured,
+            PartStates::default(),
+            cam.clone(),
+        )
+    };
+    let (with, without) = (look(&cube()), look(&empty));
+    let differing = with
+        .as_chunks::<4>()
+        .0
+        .iter()
+        .zip(without.as_chunks::<4>().0)
+        .filter(|(a, b)| a != b)
+        .count();
+    assert!(
+        differing > 2000,
+        "the cube is visible from below: {differing} pixels differ"
     );
 }
