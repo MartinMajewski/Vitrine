@@ -60,7 +60,7 @@ None: the app crate and the export job already exist.
 
 ## Phase 6: Polish & Cross-Cutting Concerns
 
-- [ ] T009 [P] Move the fixed menu-id mapping out of `Bar::action` into a free function and unit-test that "save" → `Action::Save` and "save_as" → `Action::SaveAs` (Constitution III) in apps/vitrine/src/menu.rs
+- [x] T009 [P] Move the fixed menu-id mapping out of `Bar::action` into a free function and unit-test that "save" → `Action::Save` and "save_as" → `Action::SaveAs` (Constitution III) in apps/vitrine/src/menu.rs
 - [x] T010 `cargo fmt --all --check`, `cargo clippy --workspace --all-targets -- -D warnings`, `cargo test --workspace`; `scripts/bundle.sh`
 - [ ] T011 Owner runs quickstart.md in the bundle (not possible from the agent: no Accessibility access)
 

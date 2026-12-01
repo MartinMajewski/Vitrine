@@ -300,24 +300,29 @@ impl Bar {
         if let Some(p) = PRESETS.iter().find(|(p, _)| id == format!("light.{p:?}")) {
             return Some(Action::Lighting(p.0));
         }
-        Some(match id {
-            "settings" => Action::Settings,
-            "open" => Action::Open,
-            "save" => Action::Save,
-            "save_as" => Action::SaveAs,
-            "frame" => Action::FrameModel,
-            "home" => Action::HomeView,
-            "display.textured" => Action::Display(Display::Textured),
-            "display.colours" => Action::Display(Display::VertexColors),
-            "display.wireframe" => Action::Display(Display::Wireframe { cull_back: true }),
-            "display.back" => Action::HideBackEdges,
-            "panel.scene" => Action::ScenePanel,
-            "panel.look" => Action::LookPanel,
-            "stats" => Action::Statistics,
-            "shortcuts" => Action::Shortcuts,
-            _ => return None,
-        })
+        fixed_action(id)
     }
+}
+
+/// Items whose id alone names the action (not modes, presets or recent files).
+fn fixed_action(id: &str) -> Option<Action> {
+    Some(match id {
+        "settings" => Action::Settings,
+        "open" => Action::Open,
+        "save" => Action::Save,
+        "save_as" => Action::SaveAs,
+        "frame" => Action::FrameModel,
+        "home" => Action::HomeView,
+        "display.textured" => Action::Display(Display::Textured),
+        "display.colours" => Action::Display(Display::VertexColors),
+        "display.wireframe" => Action::Display(Display::Wireframe { cull_back: true }),
+        "display.back" => Action::HideBackEdges,
+        "panel.scene" => Action::ScenePanel,
+        "panel.look" => Action::LookPanel,
+        "stats" => Action::Statistics,
+        "shortcuts" => Action::Shortcuts,
+        _ => return None,
+    })
 }
 
 /// The recent list after opening `path`: newest first, no duplicates, at most 10, only files that exist.
@@ -338,6 +343,12 @@ mod tests {
         names.iter().map(PathBuf::from).collect()
     }
 
+    #[test]
+    fn save_items_map_to_save_actions() {
+        assert_eq!(fixed_action("save"), Some(Action::Save));
+        assert_eq!(fixed_action("save_as"), Some(Action::SaveAs));
+        assert_eq!(fixed_action("export"), None);
+    }
     #[test]
     fn newest_first_without_duplicates() {
         let all = |_: &Path| true;
