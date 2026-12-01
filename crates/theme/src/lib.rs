@@ -96,9 +96,28 @@ pub fn apply(ctx: &egui::Context) {
     ctx.set_fonts(fonts());
 }
 
-/// Arial from the system (the brand font), egui's defaults as fallback.
+/// Icon characters from the embedded Phosphor font (regular weight).
+pub mod icons {
+    pub const EYE: &str = "\u{e220}";
+    pub const EYE_SLASH: &str = "\u{e224}";
+    pub const GHOST: &str = "\u{e62a}";
+    pub const HOUSE: &str = "\u{e2c2}";
+}
+
+/// Arial from the system (the brand font), egui's defaults, then Phosphor icons as fallbacks.
 fn fonts() -> FontDefinitions {
     let mut fonts = FontDefinitions::default();
+    fonts.font_data.insert(
+        "phosphor".into(),
+        Arc::new(FontData::from_static(include_bytes!(
+            "../assets/Phosphor.ttf"
+        ))),
+    );
+    fonts
+        .families
+        .entry(FontFamily::Proportional)
+        .or_default()
+        .push("phosphor".into());
     let arial = [
         "/System/Library/Fonts/Supplemental/Arial.ttf",
         "/Library/Fonts/Arial.ttf",

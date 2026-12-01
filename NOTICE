@@ -17,3 +17,6 @@ is not bundled.
 apps/vitrine/src/open_documents.rs — vendored from SolidCraft (https://github.com/tangency-labs/solidcraft),
 apps/solidcraft/src/open_documents.rs, MIT OR Apache-2.0, (c) 2026 SolidCraft contributors; trimmed
 to file URLs.
+
+crates/theme/assets/Phosphor.ttf — Phosphor Icons, regular weight (https://github.com/phosphor-icons/web,
+src/regular/Phosphor.ttf), MIT License, Copyright (c) 2020-2021 Phosphor Icons.
