@@ -21,6 +21,10 @@
 - Q: What happens to the floating part preview card? → A: Its content (texture with R/G/B/A channels, material sphere) moves into the right panel's Part section; the card is retired.
 - Q: How should the ribbon's buttons look? → A: Large icon with the label underneath, grouped with the group name below (SolidCraft/Fusion style), about 72 pt tall.
 
+### Session 2026-12-02
+
+- Owner approved build 182 with one change: the side panels start collapsed at every launch ("looks cleaner"), and the collapsed bars show their names "Scene tree" and "Properties" written vertically.
+
 ## User Scenarios & Testing *(mandatory)*
 
 ### User Story 1 - Ribbon across the top (Priority: P1)
@@ -104,7 +108,8 @@ The mode pill (Orbit / Turntable / Game, Spin) stays at the bottom centre. The s
 - **FR-012**: Ribbon commands MUST be large icon buttons with the label underneath, grouped with the group name below, in a band about 72 pt tall.
 - **FR-013**: The Part section MUST show what the former preview card showed: texture with R/G/B/A channel views and the material sphere.
 - **FR-011**: A status bar along the window bottom MUST show file name, triangle count, part count and fps.
-- **FR-007**: The collapsed/expanded state of the ribbon and both panels MUST persist across launches.
+- **FR-007**: The ribbon's collapsed/expanded state and tab MUST persist across launches; both side panels MUST start collapsed at every launch.
+- **FR-014**: A collapsed side panel's bar MUST show its name ("Scene tree", "Properties") written vertically; clicking anywhere on the bar expands it.
 - **FR-008**: The 3D view (and the view cube, axis indicator and scale bar in it) MUST occupy the space between the panels and below the ribbon; nothing floats over the model except the mode pill, the view cube, axes and scale bar (plus the Game-mode minimap and the separate Settings window, which are not in-scene panels; the part preview card is retired; its content lives in the context panel).
 
 ### Key Entities
