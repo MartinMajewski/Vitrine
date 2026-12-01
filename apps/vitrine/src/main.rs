@@ -593,9 +593,33 @@ impl App {
                     });
                 });
             });
-        let collapsed = |ui: &mut egui::Ui, icon: &str, tip: &str| {
+        // A collapsed panel's bar: caret, then its name written top to bottom; all of it expands.
+        let collapsed = |ui: &mut egui::Ui, icon: &str, name: &str| {
+            let bar = ui.max_rect();
+            let click = ui.interact(bar, ui.scope_id().with("expand"), Sense::click());
             ui.add_space(4.0);
-            ui.button(icon).on_hover_text(tip).clicked()
+            let caret = ui.add(egui::Button::new(icon).frame(false));
+            let galley = ui.painter().layout_no_wrap(
+                name.to_owned(),
+                egui::FontId::proportional(number("typography.size.sm")),
+                color(if click.hovered() {
+                    "core.text"
+                } else {
+                    "core.muted"
+                }),
+            );
+            let at = egui::pos2(
+                bar.center().x + galley.size().y / 2.0,
+                caret.rect.bottom() + number("space.3"),
+            );
+            ui.painter().add(
+                egui::epaint::TextShape::new(at, galley, color("core.muted"))
+                    .with_angle(std::f32::consts::FRAC_PI_2),
+            );
+            click
+                .on_hover_text(format!("Show {}", name.to_lowercase()))
+                .clicked()
+                || caret.clicked()
         };
         if self.layout.left {
             egui::Panel::left("scene-panel")
@@ -604,7 +628,7 @@ impl App {
                 .frame(frame)
                 .show(ui, |ui| {
                     ui.horizontal(|ui| {
-                        ui.label(eyebrow("Scene"));
+                        ui.label(eyebrow("Scene tree"));
                         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                             if ui
                                 .small_button(icons::CARET_LEFT)
@@ -623,7 +647,7 @@ impl App {
                 .exact_size(panels::COLLAPSED_WIDTH)
                 .frame(frame.inner_margin(egui::Margin::same(2)))
                 .show(ui, |ui| {
-                    if collapsed(ui, icons::CARET_RIGHT, "Show the scene panel") {
+                    if collapsed(ui, icons::CARET_RIGHT, "Scene tree") {
                         self.layout.left = true;
                     }
                 });
@@ -672,7 +696,7 @@ impl App {
                 .exact_size(panels::COLLAPSED_WIDTH)
                 .frame(frame.inner_margin(egui::Margin::same(2)))
                 .show(ui, |ui| {
-                    if collapsed(ui, icons::CARET_LEFT, "Show the properties panel") {
+                    if collapsed(ui, icons::CARET_LEFT, "Properties") {
                         self.layout.right = true;
                     }
                 });

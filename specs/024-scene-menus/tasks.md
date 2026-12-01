@@ -78,6 +78,12 @@ description: "Tasks for 024 In-scene menu overhaul"
 - [x] T018 `cargo fmt --all --check`, `cargo clippy --workspace --all-targets -- -D warnings`, `cargo test --workspace`; `scripts/bundle.sh`; screenshot check at default and minimum window size
 - [ ] T019 Owner runs quickstart.md in the bundle
 
+## Phase 8: Owner's change after approval (2026-12-02)
+
+- [x] T020 Side panels start collapsed at every launch (ribbon state and tab still restored); update the layout test, in apps/vitrine/src/panels.rs
+- [x] T021 Collapsed bars show "Scene tree" / "Properties" vertically under the caret; the whole bar expands on click, in apps/vitrine/src/main.rs
+- [x] T022 fmt, clippy, tests; bundle; screenshot
+
 ## Dependencies & Execution Order
 
 - Setup T001–T003 in parallel → Foundational T004 → T005 → US1 (T006 → T007 → T008 → T009) → US2 (T010) and US3 (T011, T012 → T013) → US4 (T014, T015) → Polish.
