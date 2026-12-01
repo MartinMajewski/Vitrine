@@ -40,10 +40,37 @@ fn round_trips() {
     let h = host();
     let bytes = std::fs::read(dir().join("cube.obj")).unwrap();
     let scene = h.import(&bytes, "cube.obj", Some(dir())).unwrap();
-    let out = h.export(&scene, "obj").unwrap();
+    let out = h.export(&scene, "out.obj").unwrap().data;
     let again = h.import(&out, "again.obj", None).unwrap();
     assert_eq!(again.triangle_count(), 12);
     assert_eq!(again.bounds(), scene.bounds());
+    assert_eq!(again.meshes[0].uvs, scene.meshes[0].uvs);
+}
+
+#[test]
+fn export_writes_mtl_and_texture_beside_the_obj() {
+    let h = host();
+    let bytes = std::fs::read(dir().join("cube.obj")).unwrap();
+    let scene = h.import(&bytes, "cube.obj", Some(dir())).unwrap();
+    let out = h.export(&scene, "my kart.obj").unwrap();
+    let names: Vec<&str> = out.related.iter().map(|(n, _)| n.as_str()).collect();
+    assert_eq!(names, ["my_kart.mtl", "tex.png"]);
+
+    let folder = std::env::temp_dir().join(format!("vitrine-obj-export-{}", std::process::id()));
+    std::fs::create_dir_all(&folder).unwrap();
+    for (name, data) in &out.related {
+        std::fs::write(folder.join(name), data).unwrap();
+    }
+    let again = h.import(&out.data, "my kart.obj", Some(&folder)).unwrap();
+    std::fs::remove_dir_all(&folder).unwrap();
+    assert_eq!(again.materials[0].base_color, scene.materials[0].base_color);
+    let tex = |s: &vitrine_scene::Scene| {
+        s.textures[s.materials[0].base_color_texture.unwrap() as usize]
+            .data
+            .clone()
+    };
+    assert_eq!(tex(&again), tex(&scene));
+    assert_eq!(again.meshes[0].material, Some(0));
     assert_eq!(again.meshes[0].uvs, scene.meshes[0].uvs);
 }
 

@@ -31,7 +31,7 @@ fn imports_ascii_cube_and_round_trips() {
         lo.abs_diff_eq(glam::Vec3::ZERO, 1e-4) && hi.abs_diff_eq(glam::Vec3::splat(10.0), 1e-4)
     );
 
-    let binary = h.export(&scene, "stl").unwrap();
+    let binary = h.export(&scene, "out.stl").unwrap().data;
     assert_eq!(binary.len(), 84 + 12 * 50, "binary STL layout");
     let again = h.import(&binary, "again.STL", None).unwrap();
     assert_eq!(again.triangle_count(), 12);
@@ -100,7 +100,7 @@ fn million_triangles_import_under_3s() {
         textures: vec![],
     };
     let h = host();
-    let bytes = h.export(&scene, "stl").unwrap();
+    let bytes = h.export(&scene, "out.stl").unwrap().data;
     let start = std::time::Instant::now();
     let back = h.import(&bytes, "big.stl", None).unwrap();
     let took = start.elapsed();

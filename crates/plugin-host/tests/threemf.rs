@@ -37,7 +37,7 @@ fn imports_units_components_and_colours() {
 fn round_trips_in_millimetres() {
     let h = host();
     let scene = h.import(CUBE_CM, "cube-cm.3mf", None).unwrap();
-    let out = h.export(&scene, "3mf").unwrap();
+    let out = h.export(&scene, "out.3mf").unwrap().data;
     let again = h.import(&out, "again.3mf", None).unwrap();
     assert_eq!(again.unit_meters, 0.001);
     assert_eq!(again.triangle_count(), 24);

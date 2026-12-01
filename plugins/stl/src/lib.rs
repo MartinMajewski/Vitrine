@@ -65,7 +65,7 @@ impl Guest for Stl {
         })
     }
 
-    fn export_scene(scene: Scene, _extension: String) -> Result<Vec<u8>, String> {
+    fn export_scene(scene: Scene, _file_name: String) -> Result<Exported, String> {
         let triangles = world_triangles(&scene)
             .map(|[a, b, c]| {
                 let n = normalize(cross(sub(b, a), sub(c, a)));
@@ -77,7 +77,10 @@ impl Guest for Stl {
             .collect::<Vec<_>>();
         let mut out = Vec::new();
         stl_io::write_stl(&mut out, triangles.iter()).map_err(|e| e.to_string())?;
-        Ok(out)
+        Ok(Exported {
+            data: out,
+            related: vec![],
+        })
     }
 }
 

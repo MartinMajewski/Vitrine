@@ -41,7 +41,7 @@ impl Guest for ThreeMf {
         parse_model(&xml, name)
     }
 
-    fn export_scene(scene: Scene, _extension: String) -> Result<Vec<u8>, String> {
+    fn export_scene(scene: Scene, _file_name: String) -> Result<Exported, String> {
         let model = write_model(&scene);
         let mut zip = zip::ZipWriter::new(Cursor::new(Vec::new()));
         let opts = zip::write::SimpleFileOptions::default()
@@ -54,7 +54,10 @@ impl Guest for ThreeMf {
             zip.start_file(path, opts).map_err(|e| e.to_string())?;
             zip.write_all(body.as_bytes()).map_err(|e| e.to_string())?;
         }
-        Ok(zip.finish().map_err(|e| e.to_string())?.into_inner())
+        Ok(Exported {
+            data: zip.finish().map_err(|e| e.to_string())?.into_inner(),
+            related: vec![],
+        })
     }
 }
 
