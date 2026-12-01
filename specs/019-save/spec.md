@@ -8,6 +8,13 @@
 
 **Input**: User description: "Change the wording from Export to Save (Saves the object with same name and same extension) / Save As (Gives the save dialog where the user can chose a name and a new format)"
 
+## Clarifications
+
+### Session 2026-12-01
+
+- Q: If a format's plug-in is turned off in Settings › Plug-ins, should Save As still offer that format? → A: No, hide it; Save As lists only formats it can write.
+- Q: When the open file's own format can't be written (its plug-in is turned off), what should Save do? → A: Open the Save As dialog instead.
+
 ## User Scenarios & Testing *(mandatory)*
 
 ### User Story 1 - Save writes back to the open file (Priority: P1)
@@ -58,7 +65,7 @@ The File menu shows Save and Save As… with their shortcuts in place of Export�
 ### Edge Cases
 
 - A save or open is already running: Save and Save As do nothing until it finishes.
-- The format of the open file cannot be written (its plug-in is turned off): Save reports an error; Save As still offers the formats that can be written.
+- The format of the open file cannot be written (its plug-in is turned off): Save opens the Save As dialog instead; Save As does not list that format.
 - Save rewrites the file through the format's writer, so data Vitrine does not read (e.g. animations) is dropped, as with the former Export.
 
 ## Requirements *(mandatory)*
@@ -66,8 +73,8 @@ The File menu shows Save and Save As… with their shortcuts in place of Export�
 ### Functional Requirements
 
 - **FR-001**: The File menu MUST offer "Save" (⌘S) and "Save As…" (⇧⌘S) instead of "Export…".
-- **FR-002**: Save MUST write the open model to the file it was opened from (or last saved as), in that file's format, without a dialog.
-- **FR-003**: Save As MUST open a save dialog pre-filled with the model's name and folder, offering every format that can be written.
+- **FR-002**: Save MUST write the open model to the file it was opened from (or last saved as), in that file's format, without a dialog; if that format cannot be written, Save MUST open the Save As dialog instead.
+- **FR-003**: Save As MUST open a save dialog pre-filled with the model's name and folder, offering only formats whose plug-in can write and is turned on in Settings › Plug-ins.
 - **FR-004**: After a successful Save As, the saved file MUST become the open document (shown name and target of the next Save).
 - **FR-005**: Companion files that already exist with different content MUST only be replaced after one confirmation (018's rule); Cancel MUST write nothing.
 - **FR-006**: Save and Save As MUST be disabled when no model is open.
