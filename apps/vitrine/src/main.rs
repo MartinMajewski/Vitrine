@@ -88,6 +88,10 @@ struct App {
     stats: bool,
     /// Vertices, parts and textures of the open model.
     model_stats: [usize; 3],
+    /// Decoded textures of the open model, kept for re-uploads after a reorientation.
+    textures: Vec<Option<vitrine_render::DecodedTexture>>,
+    /// The file's own root transforms, for Up Axis (absolute) and Reset Orientation.
+    original_roots: Vec<glam::Mat4>,
     tree: scene_tree::SceneTree,
     lighting: vitrine_render::Lighting,
     display: vitrine_render::Display,
@@ -134,6 +138,8 @@ impl App {
             plugin_notes: Vec::new(),
             stats: false,
             model_stats: [0; 3],
+            textures: Vec::new(),
+            original_roots: Vec::new(),
             tree: scene_tree::SceneTree::new(),
             lighting: vitrine_render::Lighting::default(),
             display: vitrine_render::Display::Textured,
@@ -292,6 +298,12 @@ impl App {
                 );
                 self.nav.set_scene(&scene);
                 self.tree = scene_tree::SceneTree::new();
+                self.original_roots = scene
+                    .roots
+                    .iter()
+                    .map(|&r| scene.nodes[r as usize].transform)
+                    .collect();
+                self.textures = textures;
                 let tris = scene.triangle_count();
                 let placed = scene.placed();
                 self.model_stats = [
@@ -334,7 +346,8 @@ impl App {
         let rect = ui.max_rect();
         let response = ui.interact(rect, Id::unique("viewport"), Sense::click_and_drag());
         let v = self.nav.update(ui, &response, rect);
-        if response.clicked()
+        // A right-click picks too, so its context menu acts on the part under the pointer.
+        if (response.clicked() || response.secondary_clicked())
             && self.nav.mode != navigation::Mode::Game
             && let (Some(p), Some((scene, _, _))) = (
                 response
@@ -351,6 +364,13 @@ impl App {
             let (near, dir) = selection::ray(v.proj * v.view * v.model, ndc);
             self.tree
                 .pick(selection::pick(scene, near, dir, &self.tree.parts));
+        }
+        if self.tree.parts.selected.is_some() {
+            response.context_menu(|ui| {
+                if let Some(o) = scene_tree::orient_menu(ui) {
+                    self.tree.orient_request = Some(o);
+                }
+            });
         }
         let callback = ViewportCallback {
             view: v.view,
@@ -450,6 +470,21 @@ impl App {
             });
     }
 
+    /// Applies Up Axis (relative to the file's own axes) or Reset Orientation to the open model.
+    fn reorient(&mut self, o: scene_tree::Orient) {
+        let Some((scene, _, _)) = &mut self.scene else {
+            return;
+        };
+        for (&r, original) in scene.roots.iter().zip(&self.original_roots) {
+            scene.nodes[r as usize].transform = *original;
+        }
+        if let scene_tree::Orient::Up(up) = o {
+            scene.reorient(up);
+        }
+        ViewportRenderer::set_scene(&self.render_state, scene, &self.textures, self.colors.model);
+        self.nav.set_scene(scene);
+    }
+
     fn status(&self, ctx: &egui::Context) {
         let dt = ctx.input(|i| i.stable_dt).max(1e-4);
         let mut text = format!("{:.0} fps", 1.0 / dt);
@@ -507,6 +542,9 @@ impl eframe::App for App {
         self.panels(&ctx);
         if let Some((scene, _, _)) = &self.scene {
             self.tree.preview(&ctx, scene);
+        }
+        if let Some(o) = self.tree.orient_request.take() {
+            self.reorient(o);
         }
         self.nav.mode_pill(&ctx);
         if std::mem::take(&mut self.nav.settings_requested) {

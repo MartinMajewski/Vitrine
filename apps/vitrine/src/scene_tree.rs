@@ -27,6 +27,38 @@ const SLOTS: [&str; 5] = [
 ];
 const PREVIEW: usize = 200;
 
+/// A change of the model's up axis (015). `Up` names one of the file's own axes.
+#[derive(Clone, Copy, PartialEq, Debug)]
+pub enum Orient {
+    Up(glam::Vec3),
+    Reset,
+}
+
+/// The Up Axis submenu and Reset Orientation, for the tree's root rows and the viewport.
+pub fn orient_menu(ui: &mut egui::Ui) -> Option<Orient> {
+    let mut picked = None;
+    ui.menu_button("Up Axis", |ui| {
+        for (label, up) in [
+            ("+X", glam::Vec3::X),
+            ("−X", -glam::Vec3::X),
+            ("+Y", glam::Vec3::Y),
+            ("−Y", -glam::Vec3::Y),
+            ("+Z", glam::Vec3::Z),
+            ("−Z", -glam::Vec3::Z),
+        ] {
+            if ui.button(label).clicked() {
+                picked = Some(Orient::Up(up));
+                ui.close();
+            }
+        }
+    });
+    if ui.button("Reset Orientation").clicked() {
+        picked = Some(Orient::Reset);
+        ui.close();
+    }
+    picked
+}
+
 /// Every part placed by a node and the nodes below it.
 fn node_parts(scene: &Scene, index: u32, depth: usize) -> Vec<PartKey> {
     let Some(node) = scene
@@ -63,6 +95,8 @@ pub struct SceneTree {
     selected: Option<Item>,
     /// Hidden, ghosted and selected parts; the renderer and picking read it.
     pub parts: PartStates,
+    /// Up Axis or Reset Orientation picked on a root row; the app applies it.
+    pub orient_request: Option<Orient>,
     /// RGBA8 decoded textures, by texture index; None when decoding failed.
     decoded: HashMap<u32, Option<Decoded>>,
     shown: Option<(Item, [bool; 4], TextureHandle)>,
@@ -87,13 +121,12 @@ impl SceneTree {
             });
     }
 
-    fn leaf(&mut self, ui: &mut egui::Ui, item: Item, label: String) {
-        if ui
-            .selectable_label(self.selected == Some(item), label)
-            .clicked()
-        {
+    fn leaf(&mut self, ui: &mut egui::Ui, item: Item, label: String) -> egui::Response {
+        let r = ui.selectable_label(self.selected == Some(item), label);
+        if r.clicked() {
             self.select(item);
         }
+        r
     }
 
     fn select(&mut self, item: Item) {
@@ -176,7 +209,14 @@ impl SceneTree {
         let id = ui.make_persistent_id(("node", index, depth));
         egui::collapsing_header::CollapsingState::load_with_default_open(ui.ctx(), id, depth < 2)
             .show_header(ui, |ui| {
-                self.leaf(ui, Item::Node(index), name.clone());
+                let row = self.leaf(ui, Item::Node(index), name.clone());
+                if depth == 0 {
+                    row.context_menu(|ui| {
+                        if let Some(o) = orient_menu(ui) {
+                            self.orient_request = Some(o);
+                        }
+                    });
+                }
                 self.toggles(ui, &node_parts(scene, index, depth));
             })
             .body(|ui| {
