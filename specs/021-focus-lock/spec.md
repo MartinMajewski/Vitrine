@@ -14,6 +14,7 @@
 
 - Q: Which midpoint should the turntable turn around? → A: The centre of the whole model.
 - Q: What should a double-click on a part do in Turntable mode? → A: Select only; no lock.
+- Q: Should the screen show that the camera is locked on a part? → A: Yes, a small crosshair (pivot marker) at the locked part's centre, chosen from three previews.
 
 ## User Scenarios & Testing *(mandatory)*
 
@@ -30,6 +31,7 @@ Clicking a part only selects it; the camera does not move and keeps orbiting whe
 1. **Given** a model in Orbit mode, **When** the owner clicks a part once, **Then** it is selected and the camera does not move.
 2. **Given** a model in Orbit mode, **When** the owner double-clicks a part, **Then** the part is centred and fully in view, and later orbiting keeps it centred.
 3. **Given** a double-click on empty space, **Then** the selection is cleared and nothing is locked.
+4. **Given** a locked part, **Then** a small crosshair marks the part's centre in the viewport; it disappears when the lock ends.
 
 ---
 
@@ -78,6 +80,7 @@ In Turntable mode there is no panning at all, by mouse, gamepad or 3D mouse. Eve
 - **FR-003**: Panning, clearing the selection, selecting another part, Frame Model, Home and opening a model MUST end the lock.
 - **FR-004**: In Turntable mode, panning by mouse, gamepad and 3D mouse MUST have no effect; manual movements MUST only rotate around the centre of the whole model; zoom MUST still work.
 - **FR-006**: A double-click on a part in Turntable mode MUST only select it (no lock, no framing).
+- **FR-007**: While a lock is active, a small crosshair MUST mark the locked part's centre in the viewport; it MUST disappear when the lock ends.
 - **FR-005**: In Turntable mode, the view MUST stay upright, with looking up and down limited to just under ±90°.
 
 ### Key Entities
@@ -89,6 +92,7 @@ In Turntable mode there is no panning at all, by mouse, gamepad or 3D mouse. Eve
 ### Measurable Outcomes
 
 - **SC-001**: After a double-click, the part's centre stays within 1 % of the view's centre during a full 360° orbit.
+- **SC-005**: The crosshair is visible in 100 % of frames while locked and in none after unlocking.
 - **SC-002**: After a single click, the camera position is unchanged (0 movement).
 - **SC-003**: In Turntable mode, 10 seconds of right-dragging moves the view by 0 pixels.
 - **SC-004**: In Turntable mode, the view's elevation never exceeds ±89°.
