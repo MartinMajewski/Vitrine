@@ -129,20 +129,25 @@ fn fs_ground(in: FullOut) -> GroundOut {
     let reach = max(4000.0, abs(frame.eye.z) * 60.0);
     let fade = (1.0 - smoothstep(0.25 * reach, reach, distance(p.xy, frame.eye.xy))) * smoothstep(0.0, 0.08, abs(view_dir.z));
 
+    // From below, the ground is see-through: only faint lines over the background, so the model
+    // above stays visible.
+    let below = frame.eye.z < 0.0;
+    let strength = select(1.0, 0.5, below);
     // Lines blend in display (sRGB) space, like the design tokens' alphas assume.
-    var d = to_srgb(shade(p, vec3<f32>(0.0, 0.0, 1.0), frame.ground_albedo.rgb, 0.0, 0.9));
-    d = mix(d, to_srgb(frame.grid_minor.rgb), minor * frame.grid_minor.a);
-    d = mix(d, to_srgb(frame.grid_major.rgb), major * frame.grid_major.a);
-    d = mix(d, to_srgb(frame.axis_x.rgb), ax);
-    d = mix(d, to_srgb(frame.axis_y.rgb), ay);
+    let ground = shade(p, vec3<f32>(0.0, 0.0, 1.0), frame.ground_albedo.rgb, 0.0, 0.9);
+    var d = to_srgb(select(ground, background, below));
+    d = mix(d, to_srgb(frame.grid_minor.rgb), minor * frame.grid_minor.a * strength);
+    d = mix(d, to_srgb(frame.grid_major.rgb), major * frame.grid_major.a * strength);
+    d = mix(d, to_srgb(frame.axis_x.rgb), ax * strength);
+    d = mix(d, to_srgb(frame.axis_y.rgb), ay * strength);
     let c = mix(background, to_linear(d), fade);
 
     let clip = frame.view_proj * vec4<f32>(p, 1.0);
     var out: GroundOut;
     out.color = vec4<f32>(select(background, c, hit), 1.0);
     // AO only where the ground is near enough to matter.
-    out.normal = select(vec4<f32>(0.0), view_normal(vec3<f32>(0.0, 0.0, 1.0)), hit && fade > 0.5);
-    out.depth = select(1.0, clamp(clip.z / clip.w, 0.0, 1.0), hit);
+    out.normal = select(vec4<f32>(0.0), view_normal(vec3<f32>(0.0, 0.0, 1.0)), hit && fade > 0.5 && !below);
+    out.depth = select(1.0, clamp(clip.z / clip.w, 0.0, 1.0), hit && !below);
     return out;
 }
 
