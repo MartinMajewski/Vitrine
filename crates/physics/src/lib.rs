@@ -133,7 +133,8 @@ impl World {
         self.player = None;
     }
 
-    fn clear_model(&mut self) {
+    /// Removes the model and its collision body.
+    pub fn clear_model(&mut self) {
         if let Some(handle) = self.model.take().and_then(|m| m.body) {
             self.bodies.remove(
                 handle,
@@ -306,6 +307,18 @@ mod tests {
         for _ in 0..(seconds * 60.0) as usize {
             world.step(1.0 / 60.0, input);
         }
+    }
+
+    #[test]
+    fn clear_model_removes_collision_body() {
+        let mut w = World::default();
+        w.set_model(Vec3::ZERO, Vec3::splat(10.0));
+        let verts = [Vec3::ZERO, Vec3::X * 10.0, Vec3::Y * 10.0];
+        w.set_model_collision(&verts, vec![[0, 1, 2]]).unwrap();
+        assert!(w.has_model_collision());
+        w.clear_model();
+        assert!(!w.has_model_collision());
+        assert_eq!(w.bodies.len(), 0, "body removed from the world");
     }
 
     #[test]

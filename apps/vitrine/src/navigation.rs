@@ -117,6 +117,8 @@ impl Navigation {
             self.world.set_model(lo, hi);
             let lift = self.world.model_offset();
             self.orbit.frame(lo + lift, hi + lift);
+        } else {
+            self.world.clear_model(); // an empty model must not keep the previous one's body
         }
         if self.mode == Mode::Game {
             self.enter_game();
