@@ -11,3 +11,8 @@ Status: Ready. Approved design: UI polish plan, 2026-12-01.
 
 ## Acceptance
 All 26 snaps are finite and correct. Off-centre pivots retain screen position under rotation. Ground retargeting retains eye and view. Transformed selections follow model fall offsets. Face, edge, corner and miss hit tests pass. Workspace checks pass and bundle is built for owner review.
+
+## Clarifications
+- Hide cube in Game mode (owner confirmed).
+- Right +X, Front -Y, Top +Z. Pole views use +Y screen-up.
+- Immediate snaps, no new dependencies. Native Home menu integration belongs to 016.
