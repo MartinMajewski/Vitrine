@@ -14,6 +14,7 @@
 
 - Q: Which look should the cleaned-up cube have? → A: Shaded by facing, thin borders only around the six labelled faces (chosen from three previews).
 - Q: How long should a camera flight take? → A: 0.4 s, eased in and out.
+- Q: When macOS Reduce motion is on, should camera flights still animate? → A: No; the camera jumps straight to the target view.
 
 ## User Scenarios & Testing *(mandatory)*
 
@@ -52,6 +53,7 @@ Clicking a face, edge or corner of the cube, Home, Frame Model (F, menu or 3D-mo
 - Opening a model frames it at once, without a flight from the previous model's view.
 - In Turntable mode the camera keeps looking at the model centre during a flight.
 - A flight in Game mode is not possible (the cube is hidden there).
+- With macOS Reduce motion on, every flight is replaced by an instant jump to the same target view.
 
 ## Requirements *(mandatory)*
 
@@ -63,6 +65,7 @@ Clicking a face, edge or corner of the cube, Home, Frame Model (F, menu or 3D-mo
 - **FR-004**: Cube clicks, Home, Frame Model and double-click focus MUST move the camera to the target over 0.4 s with ease-in/ease-out and end exactly on it.
 - **FR-005**: Dragging, scrolling, arrow keys or 3D-mouse movement during a flight MUST stop it at the current view.
 - **FR-006**: Opening a model MUST frame it without a flight.
+- **FR-007**: When the system's Reduce motion setting is on, camera moves of FR-004 MUST jump directly to the target instead of flying.
 
 ## Success Criteria *(mandatory)*
 
