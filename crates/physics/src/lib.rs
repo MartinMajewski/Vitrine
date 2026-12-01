@@ -133,7 +133,8 @@ impl World {
         self.player = None;
     }
 
-    fn clear_model(&mut self) {
+    /// Removes the model and its collision body.
+    pub fn clear_model(&mut self) {
         if let Some(handle) = self.model.take().and_then(|m| m.body) {
             self.bodies.remove(
                 handle,
