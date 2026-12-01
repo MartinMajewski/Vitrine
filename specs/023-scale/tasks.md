@@ -44,7 +44,7 @@ None.
 - [ ] T007 [US2] Unit test `grid_step`: 600 → 100, 3.3 → 0.5, 40 000 → 10 000; always a 1/2/5 × 10ⁿ value, in apps/vitrine/src/scale.rs
 - [ ] T008 [US2] Add `grid_step: f32` to `ViewportCallback`, write it to the frame uniform's `display.y`; document `display.y` as major grid spacing in mm; ground shader uses `lines(p.xy, step / 10)` and `lines(p.xy, step)` (fallback 100 when ≤ 0), in crates/render/src/viewport.rs, crates/render/src/common.wgsl, crates/render/src/lit.wgsl
 - [ ] T009 [US2] Offscreen test: with visible grid colours, a ground render at `grid_step` 10 has clearly more line pixels than at 100, in crates/render/tests/offscreen.rs (and set `grid_step: 100.` in the existing `ViewportCallback` there)
-- [ ] T010 [US2] Compute `scale::grid_step(orbit distance)` once per frame in the viewport; pass it to the renderer and to `axis_labels`, in apps/vitrine/src/main.rs
+- [ ] T010 [US2] Compute `scale::grid_step(orbit distance)` once per frame in the viewport (in Game mode keep the last Orbit/Turntable value — analysis C1); pass it to the renderer and to `axis_labels`, in apps/vitrine/src/main.rs
 
 ---
 

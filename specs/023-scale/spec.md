@@ -49,7 +49,7 @@ The first ten major grid lines along the positive X and Y axes carry their dista
 
 ### Edge Cases
 
-- Game mode hides the bar and the labels, like the cube and axes.
+- Game mode hides the bar and the labels, like the cube and axes; the grid keeps the spacing it had when Game mode started.
 - The bar measures at the depth of the point the camera orbits around (nearer objects look bigger in perspective).
 - The bar's length and the grid's major spacing are chosen independently and may differ (e.g. bar 20 mm, grid lines 50 mm apart).
 - A model without a unit (e.g. OBJ) is read as millimetres; the bar then shows millimetre lengths.
