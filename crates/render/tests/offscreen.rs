@@ -88,7 +88,7 @@ fn render_parts(
     let mut cam = OrbitCamera::default();
     cam.frame(Vec3::new(-50., -50., 0.), Vec3::new(50., 50., 100.));
     cam.distance *= 1.6;
-    render_from(device, queue, scene, lighting, display, parts, cam)
+    render_from(device, queue, scene, lighting, display, parts, (cam, None))
 }
 
 fn render_from(
@@ -98,7 +98,8 @@ fn render_from(
     lighting: Lighting,
     display: Display,
     parts: PartStates,
-    cam: OrbitCamera,
+    // Some(step): draw the grid visibly with that major spacing.
+    (cam, grid): (OrbitCamera, Option<f32>),
 ) -> Vec<u8> {
     let format = wgpu::TextureFormat::Rgba8Unorm;
     let mut r = ViewportRenderer::new(device, format);
@@ -111,8 +112,8 @@ fn render_from(
         model: Mat4::IDENTITY,
         colors: Colors {
             bg: [0.02, 0.03, 0.04, 1.0],
-            grid_minor: [0.8, 0.9, 1.0, 0.0],
-            grid_major: [0.8, 0.9, 1.0, 0.0],
+            grid_minor: [0.8, 0.9, 1.0, grid.map_or(0.0, |_| 1.0)],
+            grid_major: [0.8, 0.9, 1.0, grid.map_or(0.0, |_| 1.0)],
             axis_x: [0.0; 4],
             axis_y: [0.0; 4],
             model: grey,
@@ -125,6 +126,7 @@ fn render_from(
         size_px: [SIZE, SIZE],
         display,
         parts,
+        grid_step: grid.unwrap_or(100.0),
     };
     let out = device.create_texture(&wgpu::TextureDescriptor {
         label: None,
@@ -485,7 +487,7 @@ fn model_shows_through_the_grid_from_below() {
             light.clone(),
             Display::Textured,
             PartStates::default(),
-            cam.clone(),
+            (cam.clone(), None),
         )
     };
     let (with, without) = (look(&cube()), look(&empty));
@@ -499,5 +501,39 @@ fn model_shows_through_the_grid_from_below() {
     assert!(
         differing > 2000,
         "the cube is visible from below: {differing} pixels differ"
+    );
+}
+
+#[test]
+fn finer_grid_step_draws_more_lines() {
+    let Some((device, queue)) = device() else {
+        return;
+    };
+    let mut empty = cube();
+    empty.nodes[0].meshes.clear();
+    let light = Lighting {
+        shadows: Shadows::Off,
+        ao: false,
+        ..Lighting::default()
+    };
+    let mut cam = OrbitCamera::default();
+    cam.frame(Vec3::new(-50., -50., 0.), Vec3::new(50., 50., 100.));
+    let bright = |step: f32| {
+        let img = render_from(
+            &device,
+            &queue,
+            &empty,
+            light.clone(),
+            Display::Textured,
+            PartStates::default(),
+            (cam.clone(), Some(step)),
+        );
+        count(&img, |p| p[2] > 120)
+    };
+    let (coarse, fine) = (bright(100.0), bright(10.0));
+    // Dense distant lines blend, so the gain is well below 10×, but clear.
+    assert!(
+        fine * 4 > coarse * 5,
+        "fine {fine} vs coarse {coarse} line pixels"
     );
 }

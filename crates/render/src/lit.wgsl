@@ -118,8 +118,9 @@ fn fs_ground(in: FullOut) -> GroundOut {
     let dir = far - near;
     let t = -near.z / dir.z;
     let p = near + t * dir;
-    let minor = lines(p.xy, 10.0);
-    let major = lines(p.xy, 100.0);
+    let step = select(100.0, frame.display.y, frame.display.y > 0.0);
+    let minor = lines(p.xy, step * 0.1);
+    let major = lines(p.xy, step);
     let ax = axis(p.y);
     let ay = axis(p.x);
     let hit = t > 0.0 && t < 1.0;

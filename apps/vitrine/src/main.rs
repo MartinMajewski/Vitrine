@@ -106,6 +106,8 @@ struct App {
     lighting: vitrine_render::Lighting,
     display: vitrine_render::Display,
     wireframe_supported: bool,
+    /// Major grid spacing in mm; follows the zoom, held while in Game mode.
+    grid_step: f32,
     colors: Colors,
     /// The open model, its file and its triangle count.
     scene: Option<(Scene, PathBuf, usize)>,
@@ -175,6 +177,7 @@ impl App {
             lighting: vitrine_render::Lighting::default(),
             display: vitrine_render::Display::Textured,
             wireframe_supported,
+            grid_step: 100.0,
             colors: Colors {
                 bg: rgba(color("viewport.background")),
                 grid_minor: rgba(color("viewport.grid-minor")),
@@ -494,7 +497,11 @@ impl App {
                 }
             });
         }
+        if self.nav.mode != navigation::Mode::Game {
+            self.grid_step = scale::grid_step(self.nav.orbit.distance);
+        }
         let callback = ViewportCallback {
+            grid_step: self.grid_step,
             view: v.view,
             proj: v.proj,
             eye: v.eye,
@@ -530,7 +537,12 @@ impl App {
             let o = &self.nav.orbit;
             let mm_per_point = 2.0 * o.distance * (o.fov_y * 0.5).tan() / rect.height().max(1.0);
             scale::bar(ui.painter(), rect, mm_per_point);
-            scale::axis_labels(&ui.painter().with_clip_rect(rect), rect, v.proj * v.view);
+            scale::axis_labels(
+                &ui.painter().with_clip_rect(rect),
+                rect,
+                v.proj * v.view,
+                self.grid_step,
+            );
         }
         if cube_visible
             && let Some(action) = view_cube::show(ui, cube_rect, self.nav.orbit.orientation)

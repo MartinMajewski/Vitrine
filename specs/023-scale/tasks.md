@@ -40,11 +40,11 @@ None.
 **Independent Test**: quickstart steps 3–4.
 
 - [x] T004 [US2] `axis_labels(painter, rect, view_proj)`: labels at majors 1–10 on +X/+Y in `viewport.axis-x/y`; skip behind camera, off-screen and overlapping, in apps/vitrine/src/scale.rs
-- [ ] T006 [US2] Add `pub fn grid_step(orbit_distance: f32) -> f32` = `nice_length(orbit_distance / 4)` (600 mm → 100 mm) and give `axis_labels` a `step` parameter instead of the fixed 100 mm, in apps/vitrine/src/scale.rs
-- [ ] T007 [US2] Unit test `grid_step`: 600 → 100, 3.3 → 0.5, 40 000 → 10 000; always a 1/2/5 × 10ⁿ value, in apps/vitrine/src/scale.rs
-- [ ] T008 [US2] Add `grid_step: f32` to `ViewportCallback`, write it to the frame uniform's `display.y`; document `display.y` as major grid spacing in mm; ground shader uses `lines(p.xy, step / 10)` and `lines(p.xy, step)` (fallback 100 when ≤ 0), in crates/render/src/viewport.rs, crates/render/src/common.wgsl, crates/render/src/lit.wgsl
-- [ ] T009 [US2] Offscreen test: with visible grid colours, a ground render at `grid_step` 10 has clearly more line pixels than at 100, in crates/render/tests/offscreen.rs (and set `grid_step: 100.` in the existing `ViewportCallback` there)
-- [ ] T010 [US2] Compute `scale::grid_step(orbit distance)` once per frame in the viewport (in Game mode keep the last Orbit/Turntable value — analysis C1); pass it to the renderer and to `axis_labels`, in apps/vitrine/src/main.rs
+- [x] T006 [US2] Add `pub fn grid_step(orbit_distance: f32) -> f32` = `nice_length(orbit_distance / 4)` (600 mm → 100 mm) and give `axis_labels` a `step` parameter instead of the fixed 100 mm, in apps/vitrine/src/scale.rs
+- [x] T007 [US2] Unit test `grid_step`: 600 → 100, 3.3 → 0.5, 40 000 → 10 000; always a 1/2/5 × 10ⁿ value, in apps/vitrine/src/scale.rs
+- [x] T008 [US2] Add `grid_step: f32` to `ViewportCallback`, write it to the frame uniform's `display.y`; document `display.y` as major grid spacing in mm; ground shader uses `lines(p.xy, step / 10)` and `lines(p.xy, step)` (fallback 100 when ≤ 0), in crates/render/src/viewport.rs, crates/render/src/common.wgsl, crates/render/src/lit.wgsl
+- [x] T009 [US2] Offscreen test: with visible grid colours, a ground render at `grid_step` 10 has clearly more line pixels than at 100, in crates/render/tests/offscreen.rs (and set `grid_step: 100.` in the existing `ViewportCallback` there)
+- [x] T010 [US2] Compute `scale::grid_step(orbit distance)` once per frame in the viewport (in Game mode keep the last Orbit/Turntable value — analysis C1); pass it to the renderer and to `axis_labels`, in apps/vitrine/src/main.rs
 
 ---
 
