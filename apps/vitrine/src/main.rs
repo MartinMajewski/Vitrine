@@ -118,6 +118,21 @@ fn rgba(c: Color32) -> [f32; 4] {
     [r, g, b, a].map(|x| x as f32 / 255.0)
 }
 
+/// Name and extensions of each plug-in that can write and is turned on.
+fn export_formats(host: &PluginHost) -> Vec<(String, Vec<String>)> {
+    host.plugins()
+        .iter()
+        .filter(|p| p.info.can_export && host.is_enabled(&p.info.id))
+        .map(|p| (p.info.name.clone(), p.info.extensions.clone()))
+        .collect()
+}
+
+/// Whether `path`'s extension is one of `exts` (ignoring case).
+fn writable(path: &Path, exts: &[String]) -> bool {
+    path.extension()
+        .is_some_and(|e| exts.iter().any(|x| e.eq_ignore_ascii_case(x)))
+}
+
 fn file_name(path: &Path) -> String {
     path.file_name().map_or_else(
         || path.display().to_string(),
@@ -213,26 +228,14 @@ impl App {
         app
     }
 
-    fn extensions(&self, export: bool) -> Vec<String> {
-        let Ok(host) = &self.host else {
-            return Vec::new();
-        };
-        host.plugins()
-            .iter()
-            .filter(|p| host.is_enabled(&p.info.id))
-            .filter(|p| {
-                if export {
-                    p.info.can_export
-                } else {
-                    p.info.can_import
-                }
-            })
-            .flat_map(|p| p.info.extensions.clone())
-            .collect()
-    }
-
     fn open_dialog(&mut self) {
-        let exts = self.extensions(false);
+        let Ok(host) = &self.host else { return };
+        let exts: Vec<String> = host
+            .plugins()
+            .iter()
+            .filter(|p| p.info.can_import && host.is_enabled(&p.info.id))
+            .flat_map(|p| p.info.extensions.clone())
+            .collect();
         if let Some(path) = rfd::FileDialog::new()
             .add_filter("3D models", &exts)
             .pick_file()
@@ -265,10 +268,17 @@ impl App {
         self.job = Some((format!("Opening {name}…"), rx));
     }
 
-    /// Writes the open model back to its own file, in its own format.
+    /// Writes the open model back to its own file, in its own format; Save As when that
+    /// format can't be written.
     fn save(&mut self) {
-        if let Some((_, path, _)) = &self.scene {
+        let (Ok(host), Some((_, path, _))) = (&self.host, &self.scene) else {
+            return;
+        };
+        let exts: Vec<String> = export_formats(host).into_iter().flat_map(|f| f.1).collect();
+        if writable(path, &exts) {
             self.save_to(path.clone());
+        } else {
+            self.save_as();
         }
     }
 
@@ -286,8 +296,8 @@ impl App {
         if let Some(dir) = path.parent() {
             dialog = dialog.set_directory(dir);
         }
-        for p in host.plugins().iter().filter(|p| p.info.can_export) {
-            dialog = dialog.add_filter(&p.info.name, &p.info.extensions);
+        for (name, exts) in export_formats(host) {
+            dialog = dialog.add_filter(name, &exts);
         }
         if let Some(path) = dialog.save_file() {
             self.save_to(path);
@@ -728,5 +738,31 @@ impl eframe::App for App {
                 stats: self.stats,
             });
         }
+    }
+}
+
+#[cfg(test)]
+mod save_tests {
+    use super::*;
+
+    #[test]
+    fn writable_compares_extensions_ignoring_case() {
+        let exts = vec!["obj".to_string()];
+        assert!(writable(Path::new("a.OBJ"), &exts));
+        assert!(!writable(Path::new("a.stl"), &exts));
+        assert!(!writable(Path::new("a"), &exts));
+    }
+
+    #[test]
+    fn save_as_lists_only_turned_on_writers() {
+        let mut host = PluginHost::with_builtins().expect("built-in plug-ins compile");
+        let has_stl = |h: &PluginHost| {
+            export_formats(h)
+                .iter()
+                .any(|(_, e)| e.iter().any(|x| x == "stl"))
+        };
+        assert!(has_stl(&host));
+        host.set_enabled("net.martinmajewski.vitrine.stl", false);
+        assert!(!has_stl(&host));
     }
 }

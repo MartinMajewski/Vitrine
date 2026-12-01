@@ -37,8 +37,8 @@ None: the app crate and the export job already exist.
 
 - [x] T003 [US1] `save()` calls `save_to` with the open path in apps/vitrine/src/main.rs
 - [x] T004 [US1] Menu item "Save" ⌘S → `Action::Save`, enabled only with a model, in apps/vitrine/src/menu.rs
-- [ ] T012 [US1] Add `fn writable(path: &Path, formats: &[String]) -> bool` (extension compared case-insensitively) and make `save()` call `save_as()` when the open path is not writable by a turned-on plug-in, in apps/vitrine/src/main.rs
-- [ ] T013 [US1] Unit test `writable`: `a.OBJ` with ["obj"] → true, `a.stl` with ["obj"] → false, no extension → false, in apps/vitrine/src/main.rs
+- [x] T012 [US1] Add `fn writable(path: &Path, formats: &[String]) -> bool` (extension compared case-insensitively) and make `save()` call `save_as()` when the open path is not writable by a turned-on plug-in, in apps/vitrine/src/main.rs
+- [x] T013 [US1] Unit test `writable`: `a.OBJ` with ["obj"] → true, `a.stl` with ["obj"] → false, no extension → false, in apps/vitrine/src/main.rs
 
 ---
 
@@ -51,8 +51,8 @@ None: the app crate and the export job already exist.
 - [x] T005 [US2] `save_as()` opens the dialog in the model's folder, name pre-filled, one filter per writable format, then `save_to` in apps/vitrine/src/main.rs
 - [x] T006 [US2] `Done::Saved(path)` replaces the open path only on success (data-model: "a failed save keeps it") in apps/vitrine/src/main.rs
 - [x] T007 [US2] Menu item "Save As…" ⇧⌘S → `Action::SaveAs` replaces "Export…" in apps/vitrine/src/menu.rs
-- [ ] T014 [US2] Add `fn export_formats(host: &PluginHost) -> Vec<(String, Vec<String>)>` (plug-ins that can export **and** are turned on) and build the Save As filters from it, in apps/vitrine/src/main.rs
-- [ ] T015 [US2] Unit test `export_formats` with `PluginHost::with_builtins()`: STL listed; after `set_enabled(stl id, false)` it is not, in apps/vitrine/src/main.rs
+- [x] T014 [US2] Add `fn export_formats(host: &PluginHost) -> Vec<(String, Vec<String>)>` (plug-ins that can export **and** are turned on) and build the Save As filters from it, in apps/vitrine/src/main.rs
+- [x] T015 [US2] Unit test `export_formats` with `PluginHost::with_builtins()`: STL listed; after `set_enabled(stl id, false)` it is not, in apps/vitrine/src/main.rs
 
 ---
 
