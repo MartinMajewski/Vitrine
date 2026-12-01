@@ -50,6 +50,8 @@ pub struct Navigation {
     selected: Option<vitrine_scene::PartKey>,
     /// Centre of the part the camera is locked on (double click), before the fall offset.
     locked: Option<Vec3>,
+    /// Camera flight: start, goal, progress 0..1.
+    fly: Option<(OrbitCamera, OrbitCamera, f32)>,
     /// Model triangles for game-mode collision; handed to physics on first entry.
     collision: Option<(Vec<Vec3>, Vec<[u32; 3]>)>,
     error: Option<String>,
@@ -72,6 +74,7 @@ impl Navigation {
             pivot: Vec3::ZERO,
             selected: None,
             locked: None,
+            fly: None,
             collision: None,
             error: None,
         }
@@ -89,6 +92,7 @@ impl Navigation {
     pub fn set_scene(&mut self, scene: &Scene) {
         self.selected = None;
         self.locked = None;
+        self.fly = None;
         self.bounds = scene.bounds();
         let mut vertices = Vec::new();
         let mut triangles = Vec::new();
@@ -146,8 +150,8 @@ impl Navigation {
             return;
         };
         let lift = self.world.model_offset();
-        self.orbit.frame(lo + lift, hi + lift);
-        self.pivot = self.orbit.target;
+        self.fly_to(|c| c.frame(lo + lift, hi + lift));
+        self.pivot = self.goal().target;
         self.selected = Some(key);
         self.locked = Some((lo + hi) * 0.5);
     }
@@ -155,13 +159,14 @@ impl Navigation {
     pub fn cube_action(&mut self, action: crate::view_cube::Action) {
         self.spin = false;
         match action {
-            crate::view_cube::Action::Direction(dir) => self.orbit.look_along(dir),
+            crate::view_cube::Action::Direction(dir) => self.fly_to(|c| c.look_along(dir)),
             crate::view_cube::Action::Home => {
-                let distance = self.orbit.distance;
-                self.orbit = OrbitCamera {
-                    distance,
-                    ..Default::default()
-                };
+                self.fly_to(|c| {
+                    *c = OrbitCamera {
+                        distance: c.distance,
+                        ..Default::default()
+                    }
+                });
                 self.pivot = Vec3::ZERO;
                 self.locked = None;
             }
@@ -190,10 +195,40 @@ impl Navigation {
     pub fn frame_model(&mut self) {
         if let Some((lo, hi)) = self.bounds {
             let lift = self.world.model_offset();
-            self.orbit.frame(lo + lift, hi + lift);
-            self.pivot = self.orbit.target;
+            self.fly_to(|c| c.frame(lo + lift, hi + lift));
+            self.pivot = self.goal().target;
         }
         self.locked = None;
+    }
+
+    /// Where the camera is going: the flight's goal, or where it is.
+    pub fn goal(&self) -> &OrbitCamera {
+        self.fly.as_ref().map_or(&self.orbit, |f| &f.1)
+    }
+
+    /// Flies from the current camera to the one `change` makes of the current goal.
+    fn fly_to(&mut self, change: impl FnOnce(&mut OrbitCamera)) {
+        let mut goal = self.goal().clone();
+        change(&mut goal);
+        self.fly = Some((self.orbit.clone(), goal, 0.));
+    }
+
+    /// Advances a flight by `dt` seconds; eased, 0.4 s long.
+    fn advance_flight(&mut self, dt: f32) {
+        let Some((from, to, t)) = &mut self.fly else {
+            return;
+        };
+        *t = (*t + dt / 0.4).min(1.);
+        let e = *t * *t * (3. - 2. * *t);
+        self.orbit = OrbitCamera {
+            target: from.target.lerp(to.target, e),
+            orientation: from.orientation.slerp(to.orientation, e),
+            distance: from.distance + (to.distance - from.distance) * e,
+            fov_y: to.fov_y,
+        };
+        if *t >= 1. {
+            self.fly = None;
+        }
     }
 
     pub fn set_mode(&mut self, mode: Mode, ctx: &egui::Context) {
@@ -285,6 +320,25 @@ impl Navigation {
         let mut input = PlayerInput::default();
         match self.mode {
             Mode::Orbit | Mode::Turntable => {
+                // Any hand on the camera takes over from a flight where it is.
+                let scrolled = response.hovered()
+                    && ui.input(|i| i.smooth_scroll_delta != Vec2::ZERO || i.zoom_delta() != 1.0);
+                let arrows = !ctx.egui_wants_keyboard_input()
+                    && [
+                        Key::ArrowLeft,
+                        Key::ArrowRight,
+                        Key::ArrowUp,
+                        Key::ArrowDown,
+                    ]
+                    .into_iter()
+                    .any(keys);
+                if response.dragged() || scrolled || arrows || cap_moving_now(&cap) {
+                    self.fly = None;
+                }
+                if self.fly.is_some() {
+                    self.advance_flight(dt);
+                    ctx.request_repaint();
+                }
                 let d = response.drag_delta();
                 let mut rotate = glam::vec2(d.x, d.y)
                     * response.dragged_by(egui::PointerButton::Primary) as u8 as f32;
@@ -571,6 +625,10 @@ impl Navigation {
     }
 }
 
+fn cap_moving_now(cap: &MouseState) -> bool {
+    cap.translation != Vec3::ZERO || cap.rotation != Vec3::ZERO
+}
+
 /// Bounds of actual placed vertices, before the dynamic physics offset.
 fn part_bounds(scene: &Scene, key: vitrine_scene::PartKey) -> Option<(Vec3, Vec3)> {
     let placed = scene.placed();
@@ -589,6 +647,19 @@ fn part_bounds(scene: &Scene, key: vitrine_scene::PartKey) -> Option<(Vec3, Vec3
 mod focus_tests {
     use super::*;
     use vitrine_scene::{Mesh, Node};
+    #[test]
+    fn flights_glide_and_end_on_the_goal() {
+        let mut nav = Navigation::new();
+        let start = nav.orbit.clone();
+        nav.cube_action(crate::view_cube::Action::Direction(Vec3::Z));
+        assert_eq!(nav.orbit.orientation, start.orientation, "no jump");
+        nav.advance_flight(0.2);
+        let mid = nav.orbit.orientation;
+        assert!(mid != start.orientation && mid != nav.goal().orientation);
+        nav.advance_flight(0.3);
+        assert!(nav.fly.is_none());
+        assert!((nav.orbit.orientation * Vec3::Z).abs_diff_eq(Vec3::Z, 1e-5));
+    }
     #[test]
     fn single_click_selects_double_click_locks() {
         let scene = Scene {
@@ -621,7 +692,7 @@ mod focus_tests {
         assert_eq!((nav.orbit.eye(), nav.pivot, nav.locked), (eye, pivot, None));
         // A double click frames and locks; the same selection keeps the lock.
         nav.focus_part(&scene, (0, 0));
-        assert!(nav.orbit.target.abs_diff_eq(center, 1e-4));
+        assert!(nav.goal().target.abs_diff_eq(center, 1e-4));
         nav.select_part(Some((0, 0)));
         assert!(nav.locked.is_some());
         // Deselecting, another part, Home and a new model unlock.
@@ -631,10 +702,10 @@ mod focus_tests {
         nav.select_part(Some((1, 0)));
         assert_eq!(nav.locked, None);
         nav.focus_part(&scene, (0, 0));
-        let distance = nav.orbit.distance;
+        let distance = nav.goal().distance;
         nav.cube_action(crate::view_cube::Action::Home);
-        assert_eq!(nav.orbit.target, Vec3::ZERO);
-        assert_eq!(nav.orbit.distance, distance);
+        assert_eq!(nav.goal().target, Vec3::ZERO);
+        assert_eq!(nav.goal().distance, distance);
         assert!(!nav.spin);
         assert_eq!(nav.locked, None);
         nav.focus_part(&scene, (0, 0));

@@ -14,6 +14,8 @@ struct Zone {
     /// Direction the camera looks from when the zone is clicked.
     dir: Vec3,
     label: Label,
+    /// How much the polygon faces the viewer, 0..1.
+    facing: f32,
 }
 /// Face text and its up vector on the face.
 type Label = Option<(&'static str, Vec3)>;
@@ -118,8 +120,10 @@ fn polygons() -> Vec<(Vec<Vec3>, Vec3, Vec3, Label)> {
 fn zones(rotation: Quat, rect: Rect) -> Vec<Zone> {
     let mut result = Vec::new();
     for (vertices, normal, dir, label) in polygons() {
-        // A convex solid: the polygons facing the viewer never overlap.
-        if (rotation.inverse() * normal).z <= 1e-5 {
+        // A convex solid: the polygons facing the viewer never overlap. Nearly edge-on ones
+        // are skipped; drawn, they become slivers with anti-aliasing spikes.
+        let facing = (rotation.inverse() * normal.normalize()).z;
+        if facing < 0.05 {
             continue;
         }
         let mut points: Vec<Pos2> = vertices
@@ -142,6 +146,7 @@ fn zones(rotation: Quat, rect: Rect) -> Vec<Zone> {
             normal,
             dir,
             label,
+            facing,
         });
     }
     result
@@ -260,16 +265,30 @@ pub fn show(ui: &mut egui::Ui, rect: Rect, rotation: Quat) -> Option<Action> {
         .filter(|_| response.hovered());
     let zones = zones(rotation, rect);
     let hit = pointer.and_then(|p| zones.iter().rposition(|z| contains(&z.points, p)));
+    // One mesh without anti-aliasing, so neighbouring polygons leave no seams between them.
+    let mut fill = egui::Mesh::default();
     for (index, z) in zones.iter().enumerate() {
-        painter.add(egui::Shape::convex_polygon(
-            z.points.clone(),
-            color(if hit == Some(index) {
-                "viewport.hover"
-            } else {
-                "core.surface"
-            }),
-            Stroke::new(1., color("semantic.border")),
-        ));
+        let shade = if hit == Some(index) {
+            color("viewport.hover")
+        } else {
+            color("ramp.graphite.100").lerp_to_gamma(color("ramp.graphite.400"), z.facing)
+        };
+        let base = fill.vertices.len() as u32;
+        for &p in &z.points {
+            fill.colored_vertex(p, shade);
+        }
+        for i in 1..z.points.len() as u32 - 1 {
+            fill.add_triangle(base, base + i, base + i + 1);
+        }
+    }
+    painter.add(fill);
+    for (index, z) in zones.iter().enumerate() {
+        if z.label.is_some() {
+            painter.add(egui::Shape::closed_line(
+                z.points.clone(),
+                Stroke::new(1., color("semantic.border")),
+            ));
+        }
         if let Some((text, up)) = z.label
             && (rotation.inverse() * z.normal).z > 0.25
         {
