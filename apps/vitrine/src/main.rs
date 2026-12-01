@@ -18,6 +18,7 @@ mod open_documents;
 mod scene_tree;
 mod selection;
 mod settings;
+mod view_cube;
 
 /// v2: axes carry an action (006 User Story 5); v1 settings fall back to the defaults once.
 const CAP_SETTINGS_KEY: &str = "cap_settings.v2";
@@ -356,7 +357,26 @@ impl App {
 
     fn viewport(&mut self, ui: &mut egui::Ui) {
         let rect = ui.max_rect();
-        let response = ui.interact(rect, Id::unique("viewport"), Sense::click_and_drag());
+        let cube_rect = view_cube::bounds(rect);
+        let cube_visible = self.nav.mode != navigation::Mode::Game;
+        let over_cube = cube_visible
+            && ui.input(|i| {
+                i.pointer
+                    .latest_pos()
+                    .is_some_and(|p| cube_rect.contains(p))
+            });
+        self.nav.select_part(
+            self.scene.as_ref().map(|(s, _, _)| s),
+            self.tree.parts.selected,
+        );
+        let mut response = ui.interact(rect, Id::unique("viewport"), Sense::click_and_drag());
+        if over_cube {
+            response = ui.interact(
+                egui::Rect::NOTHING,
+                Id::unique("viewport-blocked"),
+                Sense::hover(),
+            );
+        }
         let v = self.nav.update(ui, &response, rect);
         // A right-click picks too, so its context menu acts on the part under the pointer.
         if (response.clicked() || response.secondary_clicked())
@@ -403,6 +423,12 @@ impl App {
             .add(eframe::egui_wgpu::Callback::new_paint_callback(
                 rect, callback,
             ));
+        if cube_visible
+            && let Some(action) = view_cube::show(ui, cube_rect, self.nav.orbit.orientation)
+        {
+            self.nav.cube_action(action);
+            ui.ctx().request_repaint();
+        }
         self.nav.game_overlay(ui.ctx(), rect);
     }
 
