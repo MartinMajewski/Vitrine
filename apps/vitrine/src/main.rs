@@ -15,6 +15,7 @@ mod menu;
 mod navigation;
 #[cfg(target_os = "macos")]
 mod open_documents;
+mod ribbon;
 mod scale;
 mod scene_tree;
 mod selection;

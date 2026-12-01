@@ -16,9 +16,9 @@ description: "Tasks for 024 In-scene menu overhaul"
 
 ## Phase 1: Setup
 
-- [ ] T001 [P] Add Phosphor icon constants used by the ribbon and panels (SUN E472, CLOUD E1AA, MOON E330, SQUARE E45E, CIRCLE_HALF E18C, CUBE E1DA, GRID_FOUR E296, FRAME_CORNERS E626, CHART_BAR E150, PALETTE E6C8, POLYGON E6D0, CARET_UP E13C, CARET_DOWN E136, SIDEBAR_SIMPLE EC24, LIGHTBULB E2DC, CIRCLE_DASHED E602, CUBE_FOCUS ED0A) in crates/theme/src/lib.rs
-- [ ] T002 [P] Vendor SolidCraft's ribbon layout (`Fit`, `ButtonSize`, `PanelSize`, `Plan`, `panel_width`, `fit`, `gallery_columns` if needed, `label_lines`/`button_lines`/`label_width`/`button_width`/`cjk_word_break`) from /Users/martinmajewski/Developer/Projects/solidcraft/crates/ui-kit/src/ribbon.rs with the SolidCraft licence header, replacing SolidCraft token lookups with plain parameters or `vitrine_theme::number`; port its `fit` tests from ribbon_tests.rs, in apps/vitrine/src/ribbon.rs
-- [ ] T003 [P] Add the SolidCraft ribbon-layout entry (path, licence MIT OR Apache-2.0, commit) to NOTICE
+- [x] T001 [P] Add Phosphor icon constants used by the ribbon and panels (SUN E472, CLOUD E1AA, MOON E330, SQUARE E45E, CIRCLE_HALF E18C, CUBE E1DA, GRID_FOUR E296, FRAME_CORNERS E626, CHART_BAR E150, PALETTE E6C8, POLYGON E6D0, CARET_UP E13C, CARET_DOWN E136, SIDEBAR_SIMPLE EC24, LIGHTBULB E2DC, CIRCLE_DASHED E602, CUBE_FOCUS ED0A) in crates/theme/src/lib.rs
+- [x] T002 [P] Vendor SolidCraft's ribbon layout (`Fit`, `ButtonSize`, `PanelSize`, `Plan`, `panel_width`, `fit`, `gallery_columns` if needed, `label_lines`/`button_lines`/`label_width`/`button_width`/`cjk_word_break`) from /Users/martinmajewski/Developer/Projects/solidcraft/crates/ui-kit/src/ribbon.rs with the SolidCraft licence header, replacing SolidCraft token lookups with plain parameters or `vitrine_theme::number`; port its `fit` tests from ribbon_tests.rs, in apps/vitrine/src/ribbon.rs
+- [x] T003 [P] Add the SolidCraft ribbon-layout entry (path, licence MIT OR Apache-2.0, commit) to NOTICE
 
 ---
 
