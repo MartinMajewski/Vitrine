@@ -16,7 +16,7 @@ use vitrine_render::{OrbitCamera, first_person_proj, first_person_view};
 use vitrine_scene::Scene;
 use vitrine_theme::color;
 
-#[derive(Clone, Copy, PartialEq)]
+#[derive(Clone, Copy, PartialEq, Debug)]
 pub enum Mode {
     Orbit,
     Turntable,
@@ -45,8 +45,6 @@ pub struct Navigation {
     pub cap_settings: cap_settings::CapSettings,
     /// The cap's axes after the settings, -1..1, for the Settings window's live meters.
     pub cap_live: [f32; 6],
-    /// The gear on the mode pill was clicked; the app opens Settings and clears it.
-    pub settings_requested: bool,
     bounds: Option<(Vec3, Vec3)>,
     /// Model triangles for game-mode collision; handed to physics on first entry.
     collision: Option<(Vec<Vec3>, Vec<[u32; 3]>)>,
@@ -66,7 +64,6 @@ impl Navigation {
             cap: MouseState::default(),
             cap_settings: cap_settings::CapSettings::default(),
             cap_live: [0.0; 6],
-            settings_requested: false,
             bounds: None,
             collision: None,
             error: None,
@@ -144,11 +141,18 @@ impl Navigation {
     }
 
     /// Fits the model in view (key F, 3D mouse left button).
-    fn frame_model(&mut self) {
+    pub fn frame_model(&mut self) {
         if let Some((lo, hi)) = self.bounds {
             let lift = self.world.model_offset();
             self.orbit.frame(lo + lift, hi + lift);
         }
+    }
+
+    /// The default view direction, framed on the model (View › Home View; 017 refines it).
+    pub fn home_view(&mut self) {
+        let (yaw, pitch) = OrbitCamera::default().yaw_pitch();
+        self.orbit.set_yaw_pitch(yaw, pitch);
+        self.frame_model();
     }
 
     pub fn set_mode(&mut self, mode: Mode, ctx: &egui::Context) {
@@ -399,14 +403,6 @@ impl Navigation {
                                 )
                                 .clicked()
                                 .then(|| self.spin = !self.spin);
-                            }
-                            ui.separator();
-                            if ui
-                                .add(egui::Button::new("Settings").corner_radius(pill))
-                                .on_hover_text("Settings (⌘,)")
-                                .clicked()
-                            {
-                                self.settings_requested = true;
                             }
                         });
                     });

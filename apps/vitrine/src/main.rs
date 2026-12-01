@@ -1,6 +1,4 @@
-use eframe::egui::{
-    self, Align2, Color32, Frame, Id, Key, KeyboardShortcut, Modifiers, RichText, Sense,
-};
+use eframe::egui::{self, Align2, Color32, Frame, Id, RichText, Sense};
 use eframe::egui_wgpu::RenderState;
 use navigation::Navigation;
 use std::path::{Path, PathBuf};
@@ -12,6 +10,8 @@ use vitrine_theme::color;
 
 mod gamepad;
 mod look;
+#[cfg(target_os = "macos")]
+mod menu;
 mod navigation;
 #[cfg(target_os = "macos")]
 mod open_documents;
@@ -23,11 +23,9 @@ mod settings;
 const CAP_SETTINGS_KEY: &str = "cap_settings.v2";
 const DISABLED_PLUGINS_KEY: &str = "plugins.disabled.v1";
 const STATS_KEY: &str = "stats.v1";
-
-const OPEN: KeyboardShortcut = KeyboardShortcut::new(Modifiers::COMMAND, Key::O);
-const SETTINGS: KeyboardShortcut = KeyboardShortcut::new(Modifiers::COMMAND, Key::Comma);
-const EXPORT: KeyboardShortcut =
-    KeyboardShortcut::new(Modifiers::COMMAND.plus(Modifiers::SHIFT), Key::S);
+const RECENT_KEY: &str = "recent.v1";
+/// [Scene, Look] panel visibility.
+const PANELS_KEY: &str = "panels.v1";
 
 /// egui's default device, plus line drawing for wireframe when the GPU has it (Metal does).
 fn wireframe_capable_wgpu() -> eframe::egui_wgpu::WgpuConfiguration {
@@ -72,7 +70,7 @@ fn main() -> eframe::Result {
 enum Done {
     Loaded(
         Box<Scene>,
-        String,
+        PathBuf,
         Vec<Option<vitrine_render::DecodedTexture>>,
     ),
     Saved(String),
@@ -84,6 +82,13 @@ struct App {
     host: Result<PluginHost, String>,
     nav: Navigation,
     settings_open: bool,
+    show_shortcuts: bool,
+    /// Scene and Look panels shown.
+    panels: [bool; 2],
+    /// Recently opened models, newest first.
+    recent: Vec<PathBuf>,
+    #[cfg(target_os = "macos")]
+    menu: menu::Bar,
     plugin_notes: Vec<String>,
     stats: bool,
     /// Vertices, parts and textures of the open model.
@@ -135,6 +140,11 @@ impl App {
             host: PluginHost::with_builtins(),
             nav: Navigation::new(),
             settings_open: false,
+            show_shortcuts: false,
+            panels: [true; 2],
+            recent: Vec::new(),
+            #[cfg(target_os = "macos")]
+            menu: menu::Bar::new(&cc.egui_ctx),
             plugin_notes: Vec::new(),
             stats: false,
             model_stats: [0; 3],
@@ -171,6 +181,11 @@ impl App {
             .storage
             .and_then(|st| eframe::get_value(st, STATS_KEY))
             .unwrap_or(false);
+        if let Some(st) = cc.storage {
+            app.panels = eframe::get_value(st, PANELS_KEY).unwrap_or([true; 2]);
+            let recent: Vec<PathBuf> = eframe::get_value(st, RECENT_KEY).unwrap_or_default();
+            app.recent = recent.into_iter().filter(|p| p.exists()).collect();
+        }
         let disabled: Vec<String> = cc
             .storage
             .and_then(|st| eframe::get_value(st, DISABLED_PLUGINS_KEY))
@@ -234,7 +249,7 @@ impl App {
                 Ok(bytes) => match host.import(&bytes, &file_name(&path), path.parent()) {
                     Ok(scene) => {
                         let textures = vitrine_render::decode_textures(&scene);
-                        Done::Loaded(Box::new(scene), file_name(&path), textures)
+                        Done::Loaded(Box::new(scene), path, textures)
                     }
                     Err(e) => Done::Failed(e),
                 },
@@ -289,7 +304,9 @@ impl App {
         };
         self.job = None;
         match done {
-            Done::Loaded(scene, name, textures) => {
+            Done::Loaded(scene, path, textures) => {
+                let name = file_name(&path);
+                self.recent = menu::push_recent(&self.recent, &path, Path::exists);
                 ViewportRenderer::set_scene(
                     &self.render_state,
                     &scene,
@@ -327,14 +344,9 @@ impl App {
         {
             self.open(path.into());
         }
-        if ctx.input_mut(|i| i.consume_shortcut(&OPEN)) {
-            self.open_dialog();
-        }
-        if ctx.input_mut(|i| i.consume_shortcut(&EXPORT)) {
-            self.export_dialog();
-        }
-        if ctx.input_mut(|i| i.consume_shortcut(&SETTINGS)) {
-            self.settings_open = !self.settings_open;
+        #[cfg(target_os = "macos")]
+        for action in self.menu.actions() {
+            self.menu_action(action, ctx);
         }
         let dropped = ctx.input(|i| i.raw.dropped_files.first().map(|f| f.path().to_path_buf()));
         if let Some(path) = dropped {
@@ -403,28 +415,11 @@ impl App {
         };
         let muted = |t: &str| RichText::new(t).color(color("core.muted"));
         egui::Window::new(eyebrow("Scene"))
+            .open(&mut self.panels[0])
             .anchor(Align2::LEFT_TOP, [12.0, 12.0])
             .default_width(260.0)
             .resizable(false)
             .show(ctx, |ui| {
-                ui.horizontal(|ui| {
-                    if ui
-                        .button("Open…")
-                        .on_hover_text(ctx.format_shortcut(&OPEN))
-                        .clicked()
-                    {
-                        self.open_dialog();
-                    }
-                    if self.scene.is_some()
-                        && ui
-                            .button("Export…")
-                            .on_hover_text(ctx.format_shortcut(&EXPORT))
-                            .clicked()
-                    {
-                        self.export_dialog();
-                    }
-                });
-                ui.add_space(4.0);
                 if let Err(e) = &self.host {
                     ui.label(
                         RichText::new(format!("Plug-ins failed to load: {e}"))
@@ -439,7 +434,7 @@ impl App {
                         self.tree.ui(ui, scene);
                     }
                     None => {
-                        ui.label(muted("Open a model or drop one here."));
+                        ui.label(muted("File › Open… or drop a model here."));
                     }
                 }
                 if let Some((what, _)) = &self.job {
@@ -457,6 +452,7 @@ impl App {
                 }
             });
         egui::Window::new(eyebrow("Look"))
+            .open(&mut self.panels[1])
             .anchor(Align2::RIGHT_TOP, [-12.0, 12.0])
             .default_width(260.0)
             .resizable(false)
@@ -483,6 +479,46 @@ impl App {
         }
         ViewportRenderer::set_scene(&self.render_state, scene, &self.textures, self.colors.model);
         self.nav.set_scene(scene);
+    }
+
+    #[cfg(target_os = "macos")]
+    fn menu_action(&mut self, action: menu::Action, ctx: &egui::Context) {
+        use menu::Action as A;
+        match action {
+            A::Settings => self.settings_open = true,
+            A::Open => self.open_dialog(),
+            A::OpenRecent(path) => self.open(path),
+            A::ClearRecent => self.recent.clear(),
+            A::Export => self.export_dialog(),
+            A::Mode(m) => {
+                if self.nav.mode != m {
+                    self.nav.set_mode(m, ctx);
+                }
+            }
+            A::FrameModel => self.nav.frame_model(),
+            A::HomeView => self.nav.home_view(),
+            A::Display(d) => {
+                if d != self.display
+                    && (self.wireframe_supported
+                        || !matches!(d, vitrine_render::Display::Wireframe { .. }))
+                {
+                    self.display = d;
+                }
+            }
+            A::HideBackEdges => {
+                if let vitrine_render::Display::Wireframe { cull_back } = &mut self.display {
+                    *cull_back = !*cull_back;
+                }
+            }
+            A::Lighting(p) => self.lighting = vitrine_render::Lighting::preset(p),
+            A::ScenePanel => self.panels[0] = !self.panels[0],
+            A::LookPanel => self.panels[1] = !self.panels[1],
+            A::Statistics => self.stats = !self.stats,
+            A::Shortcuts => {
+                self.settings_open = true;
+                self.show_shortcuts = true;
+            }
+        }
     }
 
     fn status(&self, ctx: &egui::Context) {
@@ -521,6 +557,8 @@ impl eframe::App for App {
     fn save(&mut self, storage: &mut dyn eframe::Storage) {
         eframe::set_value(storage, CAP_SETTINGS_KEY, &self.nav.cap_settings);
         eframe::set_value(storage, STATS_KEY, &self.stats);
+        eframe::set_value(storage, PANELS_KEY, &self.panels);
+        eframe::set_value(storage, RECENT_KEY, &self.recent);
         if let Ok(host) = &self.host {
             let disabled: Vec<&String> = host
                 .plugins()
@@ -547,9 +585,6 @@ impl eframe::App for App {
             self.reorient(o);
         }
         self.nav.mode_pill(&ctx);
-        if std::mem::take(&mut self.nav.settings_requested) {
-            self.settings_open = true;
-        }
         let (live, connected) = (self.nav.cap_live, self.nav.cap_connected());
         settings::window(
             &ctx,
@@ -561,8 +596,23 @@ impl eframe::App for App {
                 host: self.host.as_mut().ok(),
                 plugin_notes: &mut self.plugin_notes,
                 stats: &mut self.stats,
+                show_shortcuts: std::mem::take(&mut self.show_shortcuts),
             },
         );
         self.status(&ctx);
+        #[cfg(target_os = "macos")]
+        {
+            self.menu.set_recent(&self.recent);
+            self.menu.sync(&menu::State {
+                mode: self.nav.mode,
+                has_model: self.scene.is_some(),
+                display: self.display,
+                wireframe_ok: self.wireframe_supported,
+                preset: self.lighting.preset,
+                scene_panel: self.panels[0],
+                look_panel: self.panels[1],
+                stats: self.stats,
+            });
+        }
     }
 }
