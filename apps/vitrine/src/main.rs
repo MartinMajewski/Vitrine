@@ -106,6 +106,8 @@ struct App {
     lighting: vitrine_render::Lighting,
     display: vitrine_render::Display,
     wireframe_supported: bool,
+    /// Major grid spacing in mm; follows the zoom, held while in Game mode.
+    grid_step: f32,
     colors: Colors,
     /// The open model, its file and its triangle count.
     scene: Option<(Scene, PathBuf, usize)>,
@@ -116,6 +118,21 @@ struct App {
 fn rgba(c: Color32) -> [f32; 4] {
     let [r, g, b, a] = c.to_srgba_unmultiplied();
     [r, g, b, a].map(|x| x as f32 / 255.0)
+}
+
+/// Name and extensions of each plug-in that can write and is turned on.
+fn export_formats(host: &PluginHost) -> Vec<(String, Vec<String>)> {
+    host.plugins()
+        .iter()
+        .filter(|p| p.info.can_export && host.is_enabled(&p.info.id))
+        .map(|p| (p.info.name.clone(), p.info.extensions.clone()))
+        .collect()
+}
+
+/// Whether `path`'s extension is one of `exts` (ignoring case).
+fn writable(path: &Path, exts: &[String]) -> bool {
+    path.extension()
+        .is_some_and(|e| exts.iter().any(|x| e.eq_ignore_ascii_case(x)))
 }
 
 fn file_name(path: &Path) -> String {
@@ -160,6 +177,7 @@ impl App {
             lighting: vitrine_render::Lighting::default(),
             display: vitrine_render::Display::Textured,
             wireframe_supported,
+            grid_step: 100.0,
             colors: Colors {
                 bg: rgba(color("viewport.background")),
                 grid_minor: rgba(color("viewport.grid-minor")),
@@ -213,26 +231,14 @@ impl App {
         app
     }
 
-    fn extensions(&self, export: bool) -> Vec<String> {
-        let Ok(host) = &self.host else {
-            return Vec::new();
-        };
-        host.plugins()
-            .iter()
-            .filter(|p| host.is_enabled(&p.info.id))
-            .filter(|p| {
-                if export {
-                    p.info.can_export
-                } else {
-                    p.info.can_import
-                }
-            })
-            .flat_map(|p| p.info.extensions.clone())
-            .collect()
-    }
-
     fn open_dialog(&mut self) {
-        let exts = self.extensions(false);
+        let Ok(host) = &self.host else { return };
+        let exts: Vec<String> = host
+            .plugins()
+            .iter()
+            .filter(|p| p.info.can_import && host.is_enabled(&p.info.id))
+            .flat_map(|p| p.info.extensions.clone())
+            .collect();
         if let Some(path) = rfd::FileDialog::new()
             .add_filter("3D models", &exts)
             .pick_file()
@@ -265,10 +271,17 @@ impl App {
         self.job = Some((format!("Opening {name}…"), rx));
     }
 
-    /// Writes the open model back to its own file, in its own format.
+    /// Writes the open model back to its own file, in its own format; Save As when that
+    /// format can't be written.
     fn save(&mut self) {
-        if let Some((_, path, _)) = &self.scene {
+        let (Ok(host), Some((_, path, _))) = (&self.host, &self.scene) else {
+            return;
+        };
+        let exts: Vec<String> = export_formats(host).into_iter().flat_map(|f| f.1).collect();
+        if writable(path, &exts) {
             self.save_to(path.clone());
+        } else {
+            self.save_as();
         }
     }
 
@@ -286,8 +299,8 @@ impl App {
         if let Some(dir) = path.parent() {
             dialog = dialog.set_directory(dir);
         }
-        for p in host.plugins().iter().filter(|p| p.info.can_export) {
-            dialog = dialog.add_filter(&p.info.name, &p.info.extensions);
+        for (name, exts) in export_formats(host) {
+            dialog = dialog.add_filter(name, &exts);
         }
         if let Some(path) = dialog.save_file() {
             self.save_to(path);
@@ -484,7 +497,11 @@ impl App {
                 }
             });
         }
+        if self.nav.mode != navigation::Mode::Game {
+            self.grid_step = scale::grid_step(self.nav.orbit.distance);
+        }
         let callback = ViewportCallback {
+            grid_step: self.grid_step,
             view: v.view,
             proj: v.proj,
             eye: v.eye,
@@ -503,12 +520,29 @@ impl App {
             .add(eframe::egui_wgpu::Callback::new_paint_callback(
                 rect, callback,
             ));
+        if let Some(c) = self
+            .nav
+            .locked_point()
+            .and_then(|p| scale::to_screen(v.proj * v.view, rect, p))
+        {
+            let arm = vitrine_theme::number("space.3");
+            let stroke = egui::Stroke::new(1.5, color("viewport.selection"));
+            let painter = ui.painter().with_clip_rect(rect);
+            painter.circle_stroke(c, arm * 0.6, stroke);
+            painter.line_segment([c - egui::vec2(arm, 0.), c + egui::vec2(arm, 0.)], stroke);
+            painter.line_segment([c - egui::vec2(0., arm), c + egui::vec2(0., arm)], stroke);
+        }
         if cube_visible {
             view_cube::axes(ui.painter(), rect, self.nav.orbit.orientation);
             let o = &self.nav.orbit;
             let mm_per_point = 2.0 * o.distance * (o.fov_y * 0.5).tan() / rect.height().max(1.0);
             scale::bar(ui.painter(), rect, mm_per_point);
-            scale::axis_labels(&ui.painter().with_clip_rect(rect), rect, v.proj * v.view);
+            scale::axis_labels(
+                &ui.painter().with_clip_rect(rect),
+                rect,
+                v.proj * v.view,
+                self.grid_step,
+            );
         }
         if cube_visible
             && let Some(action) = view_cube::show(ui, cube_rect, self.nav.orbit.orientation)
@@ -728,5 +762,31 @@ impl eframe::App for App {
                 stats: self.stats,
             });
         }
+    }
+}
+
+#[cfg(test)]
+mod save_tests {
+    use super::*;
+
+    #[test]
+    fn writable_compares_extensions_ignoring_case() {
+        let exts = vec!["obj".to_string()];
+        assert!(writable(Path::new("a.OBJ"), &exts));
+        assert!(!writable(Path::new("a.stl"), &exts));
+        assert!(!writable(Path::new("a"), &exts));
+    }
+
+    #[test]
+    fn save_as_lists_only_turned_on_writers() {
+        let mut host = PluginHost::with_builtins().expect("built-in plug-ins compile");
+        let has_stl = |h: &PluginHost| {
+            export_formats(h)
+                .iter()
+                .any(|(_, e)| e.iter().any(|x| x == "stl"))
+        };
+        assert!(has_stl(&host));
+        host.set_enabled("net.martinmajewski.vitrine.stl", false);
+        assert!(!has_stl(&host));
     }
 }

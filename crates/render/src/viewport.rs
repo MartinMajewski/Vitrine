@@ -597,7 +597,7 @@ impl ViewportRenderer {
                     size[0] as f32,
                     size[1] as f32,
                 ],
-                [display, 0.0, 0.0, 0.0],
+                [display, f.grid_step, 0.0, 0.0],
                 lin(f.colors.wireframe),
                 lin(f.colors.selection),
             ],
@@ -725,6 +725,8 @@ pub struct ViewportCallback {
     pub size_px: [u32; 2],
     pub display: Display,
     pub parts: crate::PartStates,
+    /// Major ground-grid spacing in mm; minor lines are a tenth of it.
+    pub grid_step: f32,
 }
 
 impl egui_wgpu::CallbackTrait for ViewportCallback {
