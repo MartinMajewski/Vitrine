@@ -522,7 +522,7 @@ impl App {
                 }
             }
             A::FrameModel => self.nav.frame_model(),
-            A::HomeView => self.nav.home_view(),
+            A::HomeView => self.nav.cube_action(view_cube::Action::Home),
             A::Display(d) => {
                 if d != self.display
                     && (self.wireframe_supported

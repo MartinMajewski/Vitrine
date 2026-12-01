@@ -184,13 +184,6 @@ impl Navigation {
         }
     }
 
-    /// The default view direction, framed on the model (View › Home View; 017 refines it).
-    pub fn home_view(&mut self) {
-        let (yaw, pitch) = OrbitCamera::default().yaw_pitch();
-        self.orbit.set_yaw_pitch(yaw, pitch);
-        self.frame_model();
-    }
-
     pub fn set_mode(&mut self, mode: Mode, ctx: &egui::Context) {
         if mode == Mode::Game {
             self.enter_game();
