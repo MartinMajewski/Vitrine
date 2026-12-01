@@ -14,6 +14,7 @@
 
 - Q: Should the grid's major spacing (and the axis labels) follow the zoom? → A: Yes; round spacing that keeps the labelled lines around the viewed model.
 - Q: How should lengths be written? → A: Millimetres below 1 m, metres from 1 m.
+- Q: How should the scale bar relate to the zoom-following grid? → A: Independent: the bar keeps its own round length; both are round numbers but may differ.
 
 ## User Scenarios & Testing *(mandatory)*
 
@@ -50,6 +51,7 @@ The first ten major grid lines along the positive X and Y axes carry their dista
 
 - Game mode hides the bar and the labels, like the cube and axes.
 - The bar measures at the depth of the point the camera orbits around (nearer objects look bigger in perspective).
+- The bar's length and the grid's major spacing are chosen independently and may differ (e.g. bar 20 mm, grid lines 50 mm apart).
 - A model without a unit (e.g. OBJ) is read as millimetres; the bar then shows millimetre lengths.
 
 ## Requirements *(mandatory)*
