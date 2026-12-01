@@ -105,7 +105,7 @@ The mode pill (Orbit / Turntable / Game, Spin) stays at the bottom centre. The s
 - **FR-013**: The Part section MUST show what the former preview card showed: texture with R/G/B/A channel views and the material sphere.
 - **FR-011**: A status bar along the window bottom MUST show file name, triangle count, part count and fps.
 - **FR-007**: The collapsed/expanded state of the ribbon and both panels MUST persist across launches.
-- **FR-008**: The 3D view (and the view cube, axis indicator and scale bar in it) MUST occupy the space between the panels and below the ribbon; nothing floats over the model except the mode pill, the view cube, axes and scale bar (the part preview card is retired; its content lives in the context panel).
+- **FR-008**: The 3D view (and the view cube, axis indicator and scale bar in it) MUST occupy the space between the panels and below the ribbon; nothing floats over the model except the mode pill, the view cube, axes and scale bar (plus the Game-mode minimap and the separate Settings window, which are not in-scene panels; the part preview card is retired; its content lives in the context panel).
 
 ### Key Entities
 
