@@ -541,7 +541,7 @@ impl eframe::App for App {
             .show(ui, |ui| self.viewport(ui));
         self.panels(&ctx);
         if let Some((scene, _, _)) = &self.scene {
-            self.tree.preview(&ctx, scene);
+            self.tree.preview(&ctx, scene, &self.textures);
         }
         if let Some(o) = self.tree.orient_request.take() {
             self.reorient(o);

@@ -3,8 +3,7 @@
 //! Node and part rows carry eye and ghost toggles (009, owner's pick "C").
 
 use eframe::egui::{self, Color32, ColorImage, RichText, TextureHandle, TextureOptions};
-use std::collections::HashMap;
-use vitrine_render::PartStates;
+use vitrine_render::{DecodedTexture, PartStates};
 use vitrine_scene::{Material, PartKey, Scene};
 use vitrine_theme::{color, icons};
 
@@ -75,8 +74,6 @@ fn node_parts(scene: &Scene, index: u32, depth: usize) -> Vec<PartKey> {
     keys
 }
 
-/// RGBA8 pixels and width × height.
-type Decoded = (Vec<u8>, [usize; 2]);
 /// Nodes deeper than this are not shown (and break cycles).
 const MAX_DEPTH: usize = 64;
 
@@ -97,8 +94,6 @@ pub struct SceneTree {
     pub parts: PartStates,
     /// Up Axis or Reset Orientation picked on a root row; the app applies it.
     pub orient_request: Option<Orient>,
-    /// RGBA8 decoded textures, by texture index; None when decoding failed.
-    decoded: HashMap<u32, Option<Decoded>>,
     shown: Option<(Item, [bool; 4], TextureHandle)>,
     channels: [bool; 4],
 }
@@ -282,7 +277,12 @@ impl SceneTree {
     }
 
     /// The floating preview card for the selected item.
-    pub fn preview(&mut self, ctx: &egui::Context, scene: &Scene) {
+    pub fn preview(
+        &mut self,
+        ctx: &egui::Context,
+        scene: &Scene,
+        textures: &[Option<DecodedTexture>],
+    ) {
         let Some(item) = self.selected else { return };
         let mut open = true;
         let title = RichText::new("PREVIEW")
@@ -359,11 +359,8 @@ impl SceneTree {
                     }
                     Item::Material(i) => {
                         let m = scene.materials[i as usize].clone();
-                        let base = m
-                            .base_color_texture
-                            .and_then(|t| self.decode(scene, t).cloned());
-                        let image =
-                            sphere(&m, base.as_ref().map(|(p, s)| (p.as_slice(), *s)), PREVIEW);
+                        let base = m.base_color_texture.and_then(|t| decoded(textures, t));
+                        let image = sphere(&m, base, PREVIEW);
                         self.show(ui, item, image);
                         ui.label(RichText::new(&m.name).strong());
                         let [r, g, b, a] = m.base_color;
@@ -374,14 +371,14 @@ impl SceneTree {
                         )));
                     }
                     Item::Texture(t, slot) => {
-                        let Some((pixels, size)) = self.decode(scene, t).cloned() else {
+                        let Some((pixels, size)) = decoded(textures, t) else {
                             ui.label(
                                 RichText::new("Can't decode this image.")
                                     .color(color("semantic.danger")),
                             );
                             return;
                         };
-                        let image = masked(&pixels, size, self.channels);
+                        let image = masked(pixels, size, self.channels);
                         self.show(ui, item, image);
                         ui.horizontal(|ui| {
                             for (i, name) in ["R", "G", "B", "A"].iter().enumerate() {
@@ -417,19 +414,12 @@ impl SceneTree {
         let scale = PREVIEW as f32 / size.x.max(size.y).max(1.0); // fit the card width
         ui.add(egui::Image::new((handle.id(), size * scale)).corner_radius(4));
     }
+}
 
-    fn decode(&mut self, scene: &Scene, t: u32) -> Option<&Decoded> {
-        self.decoded
-            .entry(t)
-            .or_insert_with(|| {
-                let tex = scene.textures.get(t as usize)?;
-                // Untrusted bytes: image's default limits cap the allocation.
-                let img = image::load_from_memory(&tex.data).ok()?.to_rgba8();
-                let size = [img.width() as usize, img.height() as usize];
-                Some((img.into_raw(), size))
-            })
-            .as_ref()
-    }
+/// RGBA8 pixels and width × height of a texture the app already decoded.
+fn decoded(textures: &[Option<DecodedTexture>], t: u32) -> Option<(&[u8], [usize; 2])> {
+    let d = textures.get(t as usize)?.as_ref()?;
+    Some((&d.mips[0], d.size.map(|v| v as usize)))
 }
 
 /// Shows only the enabled channels; a single channel is shown as grey.
