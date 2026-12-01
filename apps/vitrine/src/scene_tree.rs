@@ -6,7 +6,7 @@ use eframe::egui::{self, Color32, ColorImage, RichText, TextureHandle, TextureOp
 use std::collections::HashMap;
 use vitrine_render::PartStates;
 use vitrine_scene::{Material, PartKey, Scene};
-use vitrine_theme::color;
+use vitrine_theme::{color, icons};
 
 #[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
 pub enum Item {
@@ -120,18 +120,19 @@ impl SceneTree {
         if keys.is_empty() {
             return;
         }
-        // Arial has ●, ○ and ◊ (the emoji eye and ghost are missing from every bundled font).
         let on = |c| color(if c { "core.line" } else { "ramp.graphite.500" });
         let shown = keys.iter().all(|k| !self.parts.hidden.contains(k));
         let ghosted = keys.iter().all(|k| self.parts.ghosted.contains(k));
         let button = |ui: &mut egui::Ui, glyph: &str, active: bool, tip: &str| {
-            ui.add(egui::Button::new(RichText::new(glyph).color(on(active))).frame(false))
-                .on_hover_text(tip)
-                .clicked()
+            ui.add(
+                egui::Button::new(RichText::new(glyph).size(15.0).color(on(active))).frame(false),
+            )
+            .on_hover_text(tip)
+            .clicked()
         };
         if button(
             ui,
-            if shown { "●" } else { "○" },
+            if shown { icons::EYE } else { icons::EYE_SLASH },
             shown,
             if shown { "Hide" } else { "Show" },
         ) {
@@ -143,7 +144,12 @@ impl SceneTree {
                 }
             }
         }
-        if button(ui, "◊", ghosted, if ghosted { "Solid" } else { "Ghost" }) {
+        if button(
+            ui,
+            icons::GHOST,
+            ghosted,
+            if ghosted { "Solid" } else { "Ghost" },
+        ) {
             for k in keys {
                 if ghosted {
                     self.parts.ghosted.remove(k);
