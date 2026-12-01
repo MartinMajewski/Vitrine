@@ -16,6 +16,8 @@ pub struct Settings<'a> {
     /// Plug-ins that failed to load or import, and the last import result.
     pub plugin_notes: &'a mut Vec<String>,
     pub stats: &'a mut bool,
+    /// Unfold Shortcuts this frame (Help › Keyboard Shortcuts).
+    pub show_shortcuts: bool,
 }
 
 /// Where imported plug-ins live; loaded on every launch.
@@ -62,18 +64,20 @@ pub fn window(ctx: &egui::Context, open: &mut bool, st: Settings<'_>) {
                     "Show statistics (frame time, triangles, vertices, parts, textures)",
                 );
             });
-            egui::CollapsingHeader::new(RichText::new("Shortcuts").strong()).show(ui, |ui| {
-                egui::Grid::new("shortcuts")
-                    .num_columns(2)
-                    .spacing([16.0, 4.0])
-                    .show(ui, |ui| {
-                        for (keys, what) in SHORTCUTS {
-                            ui.label(RichText::new(keys).monospace());
-                            ui.label(what);
-                            ui.end_row();
-                        }
-                    });
-            });
+            egui::CollapsingHeader::new(RichText::new("Shortcuts").strong())
+                .open(st.show_shortcuts.then_some(true))
+                .show(ui, |ui| {
+                    egui::Grid::new("shortcuts")
+                        .num_columns(2)
+                        .spacing([16.0, 4.0])
+                        .show(ui, |ui| {
+                            for (keys, what) in SHORTCUTS {
+                                ui.label(RichText::new(keys).monospace());
+                                ui.label(what);
+                                ui.end_row();
+                            }
+                        });
+                });
         });
 }
 

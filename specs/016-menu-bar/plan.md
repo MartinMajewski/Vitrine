@@ -9,7 +9,7 @@
 - `settings.rs`: `settings::window` takes a one-shot "open Shortcuts" flag (Help › Keyboard Shortcuts).
 
 ## Decisions
-- Single keys 1/2/3/F are not menu accelerators: an NSMenu key equivalent without ⌘ would also fire while typing in a text field. The menu items show the key in their title ("Orbit  1" style is not native), so the titles stay plain and Settings › Shortcuts remains the reference.
+- Single keys 1/2/3/F are not menu accelerators: an NSMenu key equivalent without ⌘ would also fire while typing in a text field. Their titles stay plain; Settings › Shortcuts lists the keys.
 - Quit uses the standard item, like winit's default menu did, so `on_exit`/`save` run as today.
 
 ## Constitution Check

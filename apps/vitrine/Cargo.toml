@@ -29,6 +29,8 @@ serde_json.workspace = true
 
 # Finder open-document events (open_documents.rs); already in the tree through winit.
 [target.'cfg(target_os = "macos")'.dependencies]
+# Native menu bar (menu.rs); objc2 0.6 like the rest of the tree.
+muda = { version = "0.22", default-features = false }
 objc2 = "0.6"
 block2 = "0.6"
 objc2-app-kit = { version = "0.3", default-features = false, features = ["std", "NSApplication", "NSResponder"] }
