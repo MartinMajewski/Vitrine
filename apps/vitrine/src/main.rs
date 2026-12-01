@@ -76,7 +76,8 @@ enum Done {
     ),
     /// Export bytes ready; `clashes` are related files that exist with other content.
     Exported(PathBuf, Box<vitrine_plugin_host::Exported>, Vec<String>),
-    Saved(String),
+    /// A save finished; the path becomes the open document.
+    Saved(PathBuf),
     Failed(String),
 }
 
@@ -105,7 +106,8 @@ struct App {
     display: vitrine_render::Display,
     wireframe_supported: bool,
     colors: Colors,
-    scene: Option<(Scene, String, usize)>,
+    /// The open model, its file and its triangle count.
+    scene: Option<(Scene, PathBuf, usize)>,
     job: Option<(String, Receiver<Done>)>,
     message: Option<(String, bool)>,
 }
@@ -262,22 +264,40 @@ impl App {
         self.job = Some((format!("Opening {name}…"), rx));
     }
 
-    fn export_dialog(&mut self) {
+    /// Writes the open model back to its own file, in its own format.
+    fn save(&mut self) {
+        if let Some((_, path, _)) = &self.scene {
+            self.save_to(path.clone());
+        }
+    }
+
+    fn save_as(&mut self) {
         if self.job.is_some() {
             return;
         }
-        let (Ok(host), Some((scene, name, _))) = (self.host.clone(), &self.scene) else {
+        let (Ok(host), Some((_, path, _))) = (&self.host, &self.scene) else {
             return;
         };
         let mut dialog = rfd::FileDialog::new().set_file_name(
-            Path::new(name)
-                .file_stem()
+            path.file_stem()
                 .map_or("model".into(), |s| s.to_string_lossy()),
         );
+        if let Some(dir) = path.parent() {
+            dialog = dialog.set_directory(dir);
+        }
         for p in host.plugins().iter().filter(|p| p.info.can_export) {
             dialog = dialog.add_filter(&p.info.name, &p.info.extensions);
         }
-        let Some(path) = dialog.save_file() else {
+        if let Some(path) = dialog.save_file() {
+            self.save_to(path);
+        }
+    }
+
+    fn save_to(&mut self, path: PathBuf) {
+        if self.job.is_some() {
+            return;
+        }
+        let (Ok(host), Some((scene, _, _))) = (self.host.clone(), &self.scene) else {
             return;
         };
         let scene = scene.clone();
@@ -298,7 +318,7 @@ impl App {
             };
             let _ = tx.send(done);
         });
-        self.job = Some(("Exporting…".into(), rx));
+        self.job = Some(("Saving…".into(), rx));
     }
 
     /// Writes an export and its related files, after asking before replacing different ones.
@@ -313,7 +333,7 @@ impl App {
                 .set_level(rfd::MessageLevel::Warning)
                 .set_title("Replace files?")
                 .set_description(format!(
-                    "Exporting {} also writes {} beside it, replacing the existing file{}.",
+                    "Saving {} also writes {} beside it, replacing the existing file{}.",
                     file_name(&path),
                     clashes.join(", "),
                     if clashes.len() == 1 { "" } else { "s" }
@@ -329,7 +349,7 @@ impl App {
                 _ => false,
             };
             if !yes {
-                self.message = Some(("Export cancelled".into(), false));
+                self.message = Some(("Save cancelled".into(), false));
                 return;
             }
         }
@@ -341,12 +361,10 @@ impl App {
                 .try_for_each(|(p, d)| {
                     std::fs::write(&p, d).map_err(|e| format!("Can't write {}: {e}", file_name(&p)))
                 })
-                .map_or_else(Done::Failed, |()| {
-                    Done::Saved(format!("Saved {}", file_name(&path)))
-                });
+                .map_or_else(Done::Failed, |()| Done::Saved(path));
             let _ = tx.send(done);
         });
-        self.job = Some(("Exporting…".into(), rx));
+        self.job = Some(("Saving…".into(), rx));
     }
 
     fn poll_job(&mut self, ctx: &egui::Context) {
@@ -358,7 +376,6 @@ impl App {
         self.job = None;
         match done {
             Done::Loaded(scene, path, textures) => {
-                let name = file_name(&path);
                 self.recent = menu::push_recent(&self.recent, &path, Path::exists);
                 ViewportRenderer::set_scene(
                     &self.render_state,
@@ -381,11 +398,16 @@ impl App {
                     placed.len(),
                     scene.textures.len(),
                 ];
-                self.scene = Some((*scene, name, tris));
+                self.scene = Some((*scene, path, tris));
                 self.message = None;
             }
             Done::Exported(path, out, clashes) => self.write_export(path, *out, &clashes),
-            Done::Saved(msg) => self.message = Some((msg, false)),
+            Done::Saved(path) => {
+                self.message = Some((format!("Saved {}", file_name(&path)), false));
+                if let Some((_, open, _)) = &mut self.scene {
+                    *open = path;
+                }
+            }
             Done::Failed(msg) => self.message = Some((msg, true)),
         }
     }
@@ -506,8 +528,8 @@ impl App {
                     );
                 }
                 match &self.scene {
-                    Some((scene, name, tris)) => {
-                        ui.label(RichText::new(name).strong());
+                    Some((scene, path, tris)) => {
+                        ui.label(RichText::new(file_name(path)).strong());
                         ui.label(muted(&format!("{tris} triangles")));
                         ui.separator();
                         self.tree.ui(ui, scene);
@@ -568,7 +590,8 @@ impl App {
             A::Open => self.open_dialog(),
             A::OpenRecent(path) => self.open(path),
             A::ClearRecent => self.recent.clear(),
-            A::Export => self.export_dialog(),
+            A::Save => self.save(),
+            A::SaveAs => self.save_as(),
             A::Mode(m) => {
                 if self.nav.mode != m {
                     self.nav.set_mode(m, ctx);

@@ -19,7 +19,8 @@ pub enum Action {
     Open,
     OpenRecent(PathBuf),
     ClearRecent,
-    Export,
+    Save,
+    SaveAs,
     Mode(Mode),
     FrameModel,
     HomeView,
@@ -59,7 +60,8 @@ const MODES: [(Mode, &str); 3] = [
 pub struct Bar {
     _menu: Menu,
     events: Receiver<MenuEvent>,
-    export: MenuItem,
+    save: MenuItem,
+    save_as: MenuItem,
     frame: MenuItem,
     home: MenuItem,
     recent: Submenu,
@@ -122,13 +124,15 @@ impl Bar {
         .expect("app menu");
 
         let recent = Submenu::new("Open Recent", true);
-        let export = item("export", "Export…", Some("CmdOrCtrl+Shift+S"));
+        let save = item("save", "Save", Some("CmdOrCtrl+S"));
+        let save_as = item("save_as", "Save As…", Some("CmdOrCtrl+Shift+S"));
         let file = Submenu::new("File", true);
         file.append_items(&[
             &item("open", "Open…", Some("CmdOrCtrl+O")),
             &recent,
             &sep(),
-            &export,
+            &save,
+            &save_as,
         ])
         .expect("file menu");
 
@@ -197,7 +201,8 @@ impl Bar {
         let bar = Self {
             _menu: menu,
             events,
-            export,
+            save,
+            save_as,
             frame,
             home,
             recent,
@@ -221,7 +226,8 @@ impl Bar {
         for ((m, _), item) in MODES.iter().zip(&self.modes) {
             item.set_checked(*m == s.mode);
         }
-        self.export.set_enabled(s.has_model);
+        self.save.set_enabled(s.has_model);
+        self.save_as.set_enabled(s.has_model);
         self.frame.set_enabled(s.has_model);
         self.home.set_enabled(s.has_model);
         self.textured.set_checked(s.display == Display::Textured);
@@ -297,7 +303,8 @@ impl Bar {
         Some(match id {
             "settings" => Action::Settings,
             "open" => Action::Open,
-            "export" => Action::Export,
+            "save" => Action::Save,
+            "save_as" => Action::SaveAs,
             "frame" => Action::FrameModel,
             "home" => Action::HomeView,
             "display.textured" => Action::Display(Display::Textured),

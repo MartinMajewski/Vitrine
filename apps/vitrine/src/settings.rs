@@ -28,9 +28,10 @@ pub fn plugin_dir() -> Option<PathBuf> {
     )
 }
 
-const SHORTCUTS: [(&str, &str); 11] = [
+const SHORTCUTS: [(&str, &str); 12] = [
     ("Cmd+O", "Open a model"),
-    ("Cmd+Shift+S", "Export"),
+    ("Cmd+S", "Save"),
+    ("Cmd+Shift+S", "Save As"),
     ("Cmd+,", "Settings"),
     ("1  2  3", "Orbit, Turntable, Game"),
     ("F", "Frame the model"),
