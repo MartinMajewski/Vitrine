@@ -8,4 +8,6 @@
 | Double-click focus (Orbit) | flight to the part's framing | instant |
 | Open model | instant | instant |
 
+In Turntable the target stays on the model centre during and after a flight; only the direction changes.
+
 Interrupt: drag, scroll/pinch, arrow keys, 3D-mouse movement stop a flight where it is.

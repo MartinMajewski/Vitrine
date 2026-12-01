@@ -426,6 +426,34 @@ mod tests {
         assert!(!zones.iter().any(|z| contains(&z.points, Pos2::ZERO)));
     }
     #[test]
+    fn nearly_edge_on_parts_are_not_drawn() {
+        let rect = Rect::from_min_size(Pos2::ZERO, egui::Vec2::splat(112.));
+        for dir in [
+            Vec3::Y,
+            Vec3::new(1., -1., 1.),
+            Vec3::new(1., -0.02, 0.3),
+            Vec3::new(0.3, -1., 0.01),
+        ] {
+            let mut camera = vitrine_render::OrbitCamera::default();
+            camera.look_along(dir);
+            for z in zones(camera.orientation, rect) {
+                assert!(
+                    z.facing >= 0.05,
+                    "{:?} drawn at facing {}",
+                    z.normal,
+                    z.facing
+                );
+            }
+        }
+        // Straight at a face, the bevels and corners with no tilt towards the viewer are exactly
+        // edge-on and must be gone; those tilted towards it stay.
+        let mut camera = vitrine_render::OrbitCamera::default();
+        camera.look_along(Vec3::Y);
+        let shown = zones(camera.orientation, rect);
+        assert!(shown.iter().all(|z| z.normal.y > 0.));
+        assert_eq!(shown.len(), 1 + 4 + 4, "face, its 4 bevels, its 4 corners");
+    }
+    #[test]
     fn labels_read_upright_on_their_faces() {
         let rect = Rect::from_min_size(Pos2::ZERO, egui::Vec2::splat(112.));
         for (n, up, text) in FACES {

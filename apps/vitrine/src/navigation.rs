@@ -52,6 +52,8 @@ pub struct Navigation {
     locked: Option<Vec3>,
     /// Camera flight: start, goal, progress 0..1.
     fly: Option<(OrbitCamera, OrbitCamera, f32)>,
+    /// The system's Reduce motion setting, read when a flight would start.
+    reduce_motion: fn() -> bool,
     /// Model triangles for game-mode collision; handed to physics on first entry.
     collision: Option<(Vec<Vec3>, Vec<[u32; 3]>)>,
     error: Option<String>,
@@ -75,6 +77,7 @@ impl Navigation {
             selected: None,
             locked: None,
             fly: None,
+            reduce_motion: system_reduce_motion,
             collision: None,
             error: None,
         }
@@ -231,10 +234,23 @@ impl Navigation {
     }
 
     /// Flies from the current camera to the one `change` makes of the current goal.
+    /// Jumps instead when the system asks for reduced motion.
     fn fly_to(&mut self, change: impl FnOnce(&mut OrbitCamera)) {
         let mut goal = self.goal().clone();
         change(&mut goal);
-        self.fly = Some((self.orbit.clone(), goal, 0.));
+        if (self.reduce_motion)() {
+            self.fly = None;
+            self.orbit = goal;
+        } else {
+            self.fly = Some((self.orbit.clone(), goal, 0.));
+        }
+    }
+
+    /// Any hand on the camera stops a flight where the camera is.
+    fn interrupt_flight(&mut self, manual: bool) {
+        if manual {
+            self.fly = None;
+        }
     }
 
     /// Advances a flight by `dt` seconds; eased, 0.4 s long.
@@ -359,9 +375,9 @@ impl Navigation {
                     ]
                     .into_iter()
                     .any(keys);
-                if response.dragged() || scrolled || arrows || cap_moving_now(&cap) {
-                    self.fly = None;
-                }
+                self.interrupt_flight(
+                    response.dragged() || scrolled || arrows || cap_moving_now(&cap),
+                );
                 if self.fly.is_some() {
                     self.advance_flight(dt);
                     ctx.request_repaint();
@@ -645,6 +661,15 @@ impl Navigation {
     }
 }
 
+#[cfg(target_os = "macos")]
+fn system_reduce_motion() -> bool {
+    objc2_app_kit::NSWorkspace::sharedWorkspace().accessibilityDisplayShouldReduceMotion()
+}
+#[cfg(not(target_os = "macos"))]
+fn system_reduce_motion() -> bool {
+    false
+}
+
 fn cap_moving_now(cap: &MouseState) -> bool {
     cap.translation != Vec3::ZERO || cap.rotation != Vec3::ZERO
 }
@@ -708,8 +733,26 @@ mod focus_tests {
         assert_eq!(nav.orbit.target, centre);
     }
     #[test]
+    fn reduce_motion_jumps_and_input_interrupts() {
+        let mut nav = Navigation::new();
+        nav.reduce_motion = || true;
+        nav.cube_action(crate::view_cube::Action::Direction(Vec3::Z));
+        assert!(nav.fly.is_none(), "no flight with Reduce motion");
+        assert!((nav.orbit.orientation * Vec3::Z).abs_diff_eq(Vec3::Z, 1e-5));
+        nav.reduce_motion = || false;
+        nav.cube_action(crate::view_cube::Action::Direction(Vec3::X));
+        nav.advance_flight(0.1);
+        let mid = nav.orbit.clone();
+        nav.interrupt_flight(false);
+        assert!(nav.fly.is_some());
+        nav.interrupt_flight(true);
+        assert!(nav.fly.is_none(), "input stops the flight");
+        assert_eq!(nav.orbit.orientation, mid.orientation, "where it was");
+    }
+    #[test]
     fn flights_glide_and_end_on_the_goal() {
         let mut nav = Navigation::new();
+        nav.reduce_motion = || false;
         let start = nav.orbit.clone();
         nav.cube_action(crate::view_cube::Action::Direction(Vec3::Z));
         assert_eq!(nav.orbit.orientation, start.orientation, "no jump");

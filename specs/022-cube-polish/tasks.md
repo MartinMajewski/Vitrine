@@ -16,7 +16,7 @@ description: "Tasks for 022 Clean view cube and camera flights (backfilled; T001
 
 ## Phase 1: Setup
 
-- [ ] T008 Enable objc2-app-kit features `NSWorkspace` and `NSAccessibility` (no new crate) in apps/vitrine/Cargo.toml
+- [x] T008 Enable objc2-app-kit features `NSWorkspace` and `NSAccessibility` (no new crate) in apps/vitrine/Cargo.toml
 
 ---
 
@@ -34,7 +34,7 @@ None.
 
 - [x] T001 [US1] Skip zones whose facing (normal towards the viewer, normalised) is below 0.05; keep `facing` on each zone, in apps/vitrine/src/view_cube.rs
 - [x] T002 [US1] Fill all zones as one `egui::Mesh` (no anti-aliasing seams), colour `ramp.graphite.100` → `ramp.graphite.400` by facing, `viewport.hover` under the pointer; outline only face zones with `semantic.border`, in apps/vitrine/src/view_cube.rs
-- [ ] T007 [US1] Test: for a set of orientations (including ones where bevels turn edge-on), every returned zone has facing ≥ 0.05, and looking straight at a face returns no bevel or corner with facing below the threshold, in apps/vitrine/src/view_cube.rs
+- [x] T007 [US1] Test: for a set of orientations (including ones where bevels turn edge-on), every returned zone has facing ≥ 0.05, and looking straight at a face returns no bevel or corner with facing below the threshold, in apps/vitrine/src/view_cube.rs
 
 ---
 
@@ -47,7 +47,7 @@ None.
 - [x] T003 [US2] `fly: Option<(OrbitCamera, OrbitCamera, f32)>`, `fly_to(change)`, `advance_flight(dt)` (smoothstep, slerp/lerp, exact end), `goal()`; cube actions, Home, `frame_model` and `focus_part` fly; `set_scene` cancels, in apps/vitrine/src/navigation.rs
 - [x] T004 [US2] Cancel a flight on drag, scroll/pinch, arrow keys or 3D-mouse movement; repaint while flying, in apps/vitrine/src/navigation.rs
 - [x] T005 [US2] Test: flight starts at the current pose, passes through an intermediate pose and ends exactly at the goal, in apps/vitrine/src/navigation.rs
-- [ ] T009 [US2] Add `reduce_motion: bool` to `Navigation` (read in `fly_to` from `NSWorkspace::sharedWorkspace().accessibilityDisplayShouldReduceMotion()` on macOS, false elsewhere) and make `fly_to` set the camera to the goal at once when it is true; test with the flag forced on, in apps/vitrine/src/navigation.rs
+- [x] T009 [US2] Add `reduce_motion: bool` to `Navigation` (read in `fly_to` from `NSWorkspace::sharedWorkspace().accessibilityDisplayShouldReduceMotion()` on macOS, false elsewhere) and make `fly_to` set the camera to the goal at once when it is true; test with the flag forced on; also (analysis E1) move the input check into `interrupt_flight(manual)` and test that input stops a flight where it is, in apps/vitrine/src/navigation.rs
 
 ---
 
