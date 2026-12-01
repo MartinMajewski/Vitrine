@@ -6,7 +6,7 @@
 
 ## Summary
 
-Replace File › Export… with Save (⌘S, write back to the open file in its own format) and Save As… (⇧⌘S, the former export dialog). The app keeps the open file's path instead of only its name; the existing export job is reused by both commands, and a successful save updates the open path.
+Replace File › Export… with Save (⌘S, write back to the open file in its own format) and Save As… (⇧⌘S, the former export dialog). The app keeps the open file's path instead of only its name; the existing export job is reused by both commands, and a successful save updates the open path. Clarified 2026-12-01: Save As lists only formats whose plug-in can write and is turned on; Save opens Save As when the open file's format can't be written.
 
 ## Technical Context
 
@@ -36,7 +36,7 @@ Replace File › Export… with Save (⌘S, write back to the open file in its o
 |-----------|--------|
 | I. Format-agnostic core | Pass: writing goes through the plug-in host by file extension |
 | II. Smallest complete change | Pass: the export function is split into dialog + `save_to`; no new types besides two menu actions |
-| III. Tested features | **Gap**: no automated test was added for the new logic (menu id → action, open path after save). See tasks T005 |
+| III. Tested features | Menu ids tested (T009). New: `export_formats` and the Save fallback check get unit tests |
 | IV. Spec Kit workflow | Backfilled: spec, checklist, plan, tasks and analysis regenerated through the skills after implementation |
 | V. Corporate design | Pass: no new UI colours |
 
@@ -62,7 +62,8 @@ specs/019-save/
 ```text
 apps/vitrine/src/
 ├── menu.rs       # Action::Save / Action::SaveAs, items "save" ⌘S and "save_as" ⇧⌘S
-├── main.rs       # open document path; save(), save_as(), save_to(path); Done::Saved(path)
+├── main.rs       # open document path; save() (falls back to save_as), save_as(), save_to(path); Done::Saved(path);
+│                 # export_formats(host): enabled writable plug-ins → dialog filters (tested)
 └── settings.rs   # Shortcuts table rows
 ```
 
