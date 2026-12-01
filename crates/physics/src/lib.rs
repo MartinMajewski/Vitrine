@@ -310,6 +310,18 @@ mod tests {
     }
 
     #[test]
+    fn clear_model_removes_collision_body() {
+        let mut w = World::default();
+        w.set_model(Vec3::ZERO, Vec3::splat(10.0));
+        let verts = [Vec3::ZERO, Vec3::X * 10.0, Vec3::Y * 10.0];
+        w.set_model_collision(&verts, vec![[0, 1, 2]]).unwrap();
+        assert!(w.has_model_collision());
+        w.clear_model();
+        assert!(!w.has_model_collision());
+        assert_eq!(w.bodies.len(), 0, "body removed from the world");
+    }
+
+    #[test]
     fn model_above_ground_falls_and_rests() {
         let mut w = World::default();
         w.set_model(Vec3::new(0., 0., 50.), Vec3::new(10., 10., 60.));
