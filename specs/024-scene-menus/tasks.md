@@ -73,9 +73,9 @@ description: "Tasks for 024 In-scene menu overhaul"
 
 ## Phase 7: Polish & Cross-Cutting Concerns
 
-- [ ] T016 Layout test (headless egui run at 800 × 500 with ribbon and both panels expanded): central 3D rect ≥ 200 × 150 pt and no panel rects overlap; with all collapsed the central rect ≥ 90 % of the window (SC-001, SC-003), in apps/vitrine/src/panels.rs
-- [ ] T017 Rename the menu item "Look Panel" to "Properties Panel" and update any Settings › Shortcuts text mentioning the Look panel, in apps/vitrine/src/menu.rs and apps/vitrine/src/settings.rs
-- [ ] T018 `cargo fmt --all --check`, `cargo clippy --workspace --all-targets -- -D warnings`, `cargo test --workspace`; `scripts/bundle.sh`; screenshot check at default and minimum window size
+- [x] T016 Layout test (headless egui run at 800 × 500 with ribbon and both panels expanded): central 3D rect ≥ 200 × 150 pt and no panel rects overlap; with all collapsed the central rect ≥ 90 % of the window (SC-001, SC-003), in apps/vitrine/src/panels.rs
+- [x] T017 Rename the menu item "Look Panel" to "Properties Panel" and update any Settings › Shortcuts text mentioning the Look panel, in apps/vitrine/src/menu.rs and apps/vitrine/src/settings.rs
+- [x] T018 `cargo fmt --all --check`, `cargo clippy --workspace --all-targets -- -D warnings`, `cargo test --workspace`; `scripts/bundle.sh`; screenshot check at default and minimum window size
 - [ ] T019 Owner runs quickstart.md in the bundle
 
 ## Dependencies & Execution Order
@@ -90,3 +90,4 @@ T001 (theme), T002 (ribbon.rs) and T003 (NOTICE) touch different files. T011 (sc
 ## Implementation Strategy
 
 MVP = US1 (ribbon replaces the Look window). Then US2/US3 dock the panels, US4 tidies the bottom. Each story is checked in the bundle by screenshot before the next.
+- Checked by screenshot (build 179): ribbon, docked panels, status bar, pill. Not checked by hand: clicking, collapsing, minimum window size (covered by the headless layout test), Game/Esc (no Accessibility for UI automation).

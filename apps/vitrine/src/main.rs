@@ -600,7 +600,7 @@ impl App {
         if self.layout.left {
             egui::Panel::left("scene-panel")
                 .resizable(true)
-                .default_size(260.0)
+                .default_size(panels::LEFT_WIDTH)
                 .frame(frame)
                 .show(ui, |ui| {
                     ui.horizontal(|ui| {
@@ -620,7 +620,7 @@ impl App {
         } else {
             egui::Panel::left("scene-panel-collapsed")
                 .resizable(false)
-                .exact_size(28.0)
+                .exact_size(panels::COLLAPSED_WIDTH)
                 .frame(frame.inner_margin(egui::Margin::same(2)))
                 .show(ui, |ui| {
                     if collapsed(ui, icons::CARET_RIGHT, "Show the scene panel") {
@@ -631,7 +631,7 @@ impl App {
         if self.layout.right {
             egui::Panel::right("properties-panel")
                 .resizable(true)
-                .default_size(280.0)
+                .default_size(panels::RIGHT_WIDTH)
                 .frame(frame)
                 .show(ui, |ui| {
                     ui.horizontal(|ui| {
@@ -669,7 +669,7 @@ impl App {
         } else {
             egui::Panel::right("properties-panel-collapsed")
                 .resizable(false)
-                .exact_size(28.0)
+                .exact_size(panels::COLLAPSED_WIDTH)
                 .frame(frame.inner_margin(egui::Margin::same(2)))
                 .show(ui, |ui| {
                     if collapsed(ui, icons::CARET_LEFT, "Show the properties panel") {
@@ -887,7 +887,7 @@ impl eframe::App for App {
                 wireframe_ok: self.wireframe_supported,
                 preset: self.lighting.preset,
                 scene_panel: self.layout.left,
-                look_panel: self.layout.right,
+                properties_panel: self.layout.right,
                 stats: self.stats,
             });
         }

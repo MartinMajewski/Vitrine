@@ -22,7 +22,7 @@ pub struct State {
     pub wireframe_ok: bool,
     pub preset: Preset,
     pub scene_panel: bool,
-    pub look_panel: bool,
+    pub properties_panel: bool,
     pub stats: bool,
 }
 
@@ -54,7 +54,7 @@ pub struct Bar {
     back_edges: CheckMenuItem,
     presets: Vec<CheckMenuItem>,
     scene_panel: CheckMenuItem,
-    look_panel: CheckMenuItem,
+    properties_panel: CheckMenuItem,
     stats: CheckMenuItem,
 }
 
@@ -136,7 +136,7 @@ impl Bar {
             lighting.append(p).expect("lighting menu");
         }
         let scene_panel = check("panel.scene", "Scene Panel");
-        let look_panel = check("panel.look", "Properties Panel");
+        let properties_panel = check("panel.look", "Properties Panel");
         let stats = check("stats", "Statistics");
         let view = Submenu::new("View", true);
         for m in &modes {
@@ -154,7 +154,7 @@ impl Bar {
             &lighting,
             &sep(),
             &scene_panel,
-            &look_panel,
+            &properties_panel,
             &stats,
         ])
         .expect("view menu");
@@ -195,7 +195,7 @@ impl Bar {
             back_edges,
             presets,
             scene_panel,
-            look_panel,
+            properties_panel,
             stats,
         };
         bar.set_recent_items(&[]);
@@ -223,7 +223,7 @@ impl Bar {
             item.set_checked(*p == s.preset);
         }
         self.scene_panel.set_checked(s.scene_panel);
-        self.look_panel.set_checked(s.look_panel);
+        self.properties_panel.set_checked(s.properties_panel);
         self.stats.set_checked(s.stats);
     }
 

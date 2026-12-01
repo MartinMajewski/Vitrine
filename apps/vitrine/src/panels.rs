@@ -2,6 +2,10 @@
 use serde::{Deserialize, Serialize};
 
 pub const LAYOUT_KEY: &str = "layout.v1";
+/// Side panel default widths and the width of a collapsed panel's strip, in points.
+pub const LEFT_WIDTH: f32 = 260.0;
+pub const RIGHT_WIDTH: f32 = 280.0;
+pub const COLLAPSED_WIDTH: f32 = 28.0;
 /// Before 024: [Scene, Look] window visibility.
 const OLD_PANELS_KEY: &str = "panels.v1";
 
@@ -53,6 +57,7 @@ impl Layout {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use eframe::egui;
     use std::collections::HashMap;
 
     #[derive(Default)]
@@ -68,6 +73,97 @@ mod tests {
             self.0.remove(key);
         }
         fn flush(&mut self) {}
+    }
+
+    /// The 3D view left between ribbon, status bar and side panels at a window size.
+    fn view_rect(size: egui::Vec2, layout: Layout) -> (egui::Rect, Vec<egui::Rect>) {
+        use eframe::egui;
+        let ctx = egui::Context::default();
+        vitrine_theme::apply(&ctx);
+        let lighting = vitrine_render::Lighting::default();
+        let state = crate::ribbon::State {
+            has_model: true,
+            display: vitrine_render::Display::Textured,
+            wireframe_ok: true,
+            lighting: &lighting,
+            show_grid: true,
+            stats: false,
+        };
+        let mut view = egui::Rect::NOTHING;
+        let mut panels = Vec::new();
+        for _ in 0..3 {
+            let mut l = layout;
+            panels.clear();
+            let raw = egui::RawInput {
+                screen_rect: Some(egui::Rect::from_min_size(egui::Pos2::ZERO, size)),
+                ..Default::default()
+            };
+            let mut out = ctx.run_ui(raw, |ui| {
+                panels.push(
+                    egui::Panel::top("ribbon")
+                        .show(ui, |ui| crate::ribbon::show(ui, &mut l, &state))
+                        .response
+                        .rect,
+                );
+                panels.push(
+                    egui::Panel::bottom("status")
+                        .show(ui, |ui| ui.label("status"))
+                        .response
+                        .rect,
+                );
+                let side = |open: bool, w: f32| if open { w } else { COLLAPSED_WIDTH };
+                panels.push(
+                    egui::Panel::left("left")
+                        .exact_size(side(l.left, LEFT_WIDTH))
+                        .show(ui, |_| ())
+                        .response
+                        .rect,
+                );
+                panels.push(
+                    egui::Panel::right("right")
+                        .exact_size(side(l.right, RIGHT_WIDTH))
+                        .show(ui, |_| ())
+                        .response
+                        .rect,
+                );
+                view = egui::CentralPanel::default().show(ui, |_| ()).response.rect;
+            });
+            out.textures_delta.clear();
+        }
+        (view, panels)
+    }
+
+    #[test]
+    fn the_3d_view_keeps_room_at_the_minimum_window_size() {
+        let open = Layout::default();
+        let (view, panels) = view_rect(egui::vec2(800., 500.), open);
+        assert!(
+            view.width() >= 200. && view.height() >= 150.,
+            "view {view:?}"
+        );
+        for (i, a) in panels.iter().enumerate() {
+            assert!(
+                !a.intersects(view.shrink(1.)),
+                "panel {i} overlaps the view"
+            );
+            for b in &panels[i + 1..] {
+                assert!(
+                    (a.intersect(*b)).area() < 2. * 800.,
+                    "panels overlap: {a:?} {b:?}"
+                );
+            }
+        }
+        let closed = Layout {
+            ribbon: false,
+            left: false,
+            right: false,
+            tab: Tab::Lighting,
+        };
+        let (view, _) = view_rect(egui::vec2(1600., 1000.), closed);
+        assert!(
+            view.area() >= 0.9 * 1600. * 1000.,
+            "collapsed view {view:?}"
+        );
     }
 
     #[test]
