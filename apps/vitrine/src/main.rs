@@ -1,4 +1,4 @@
-use eframe::egui::{self, Align2, Color32, Frame, Id, RichText, Sense};
+use eframe::egui::{self, Color32, Frame, Id, RichText, Sense};
 use eframe::egui_wgpu::RenderState;
 use navigation::Navigation;
 use std::path::{Path, PathBuf};
@@ -6,8 +6,9 @@ use std::sync::mpsc::{Receiver, channel};
 use vitrine_plugin_host::PluginHost;
 use vitrine_render::{Colors, ViewportCallback, ViewportRenderer};
 use vitrine_scene::Scene;
-use vitrine_theme::color;
+use vitrine_theme::{color, icons, number};
 
+mod commands;
 mod gamepad;
 mod look;
 #[cfg(target_os = "macos")]
@@ -15,6 +16,8 @@ mod menu;
 mod navigation;
 #[cfg(target_os = "macos")]
 mod open_documents;
+mod panels;
+mod ribbon;
 mod scale;
 mod scene_tree;
 mod selection;
@@ -26,8 +29,6 @@ const CAP_SETTINGS_KEY: &str = "cap_settings.v2";
 const DISABLED_PLUGINS_KEY: &str = "plugins.disabled.v1";
 const STATS_KEY: &str = "stats.v1";
 const RECENT_KEY: &str = "recent.v1";
-/// [Scene, Look] panel visibility.
-const PANELS_KEY: &str = "panels.v1";
 
 /// egui's default device, plus line drawing for wireframe when the GPU has it (Metal does).
 fn wireframe_capable_wgpu() -> eframe::egui_wgpu::WgpuConfiguration {
@@ -88,8 +89,10 @@ struct App {
     nav: Navigation,
     settings_open: bool,
     show_shortcuts: bool,
-    /// Scene and Look panels shown.
-    panels: [bool; 2],
+    /// Ribbon and side panels expanded, ribbon tab.
+    layout: panels::Layout,
+    /// Ground grid lines shown (Display › Grid).
+    show_grid: bool,
     /// Recently opened models, newest first.
     recent: Vec<PathBuf>,
     #[cfg(target_os = "macos")]
@@ -164,7 +167,8 @@ impl App {
             nav: Navigation::new(),
             settings_open: false,
             show_shortcuts: false,
-            panels: [true; 2],
+            layout: panels::Layout::load(cc.storage),
+            show_grid: true,
             recent: Vec::new(),
             #[cfg(target_os = "macos")]
             menu: menu::Bar::new(&cc.egui_ctx),
@@ -206,7 +210,6 @@ impl App {
             .and_then(|st| eframe::get_value(st, STATS_KEY))
             .unwrap_or(false);
         if let Some(st) = cc.storage {
-            app.panels = eframe::get_value(st, PANELS_KEY).unwrap_or([true; 2]);
             let recent: Vec<PathBuf> = eframe::get_value(st, RECENT_KEY).unwrap_or_default();
             app.recent = recent.into_iter().filter(|p| p.exists()).collect();
         }
@@ -436,7 +439,7 @@ impl App {
         }
         #[cfg(target_os = "macos")]
         for action in self.menu.actions() {
-            self.menu_action(action, ctx);
+            self.apply(action, ctx);
         }
         let dropped = ctx.input(|i| i.raw.dropped_files.first().map(|f| f.path().to_path_buf()));
         if let Some(path) = dropped {
@@ -506,7 +509,15 @@ impl App {
             proj: v.proj,
             eye: v.eye,
             model: v.model,
-            colors: self.colors,
+            colors: if self.show_grid {
+                self.colors
+            } else {
+                Colors {
+                    grid_minor: [0.0; 4],
+                    grid_major: [0.0; 4],
+                    ..self.colors
+                }
+            },
             lighting: self.lighting.clone(),
             display: self.display,
             parts: self.tree.parts.clone(),
@@ -553,64 +564,154 @@ impl App {
         self.nav.game_overlay(ui.ctx(), rect);
     }
 
-    fn panels(&mut self, ctx: &egui::Context) {
+    /// Status bar (bottom) and the side panels; shown before the 3D view, which takes the rest.
+    fn docked(&mut self, ui: &mut egui::Ui) {
+        let muted = |t: &str| RichText::new(t).color(color("core.muted"));
         let eyebrow = |t: &str| {
             RichText::new(t.to_uppercase())
-                .size(11.0)
+                .size(number("typography.size.xs"))
                 .color(color("core.line"))
                 .extra_letter_spacing(1.5)
         };
-        let muted = |t: &str| RichText::new(t).color(color("core.muted"));
-        egui::Window::new(eyebrow("Scene"))
-            .open(&mut self.panels[0])
-            .anchor(Align2::LEFT_TOP, [12.0, 12.0])
-            .default_width(260.0)
+        let frame = Frame::new()
+            .fill(color("core.surface"))
+            .stroke((1.0, color("semantic.border")))
+            .inner_margin(egui::Margin::same(8));
+        let status = self.status_text(ui.ctx());
+        egui::Panel::bottom("status-bar")
             .resizable(false)
-            .show(ctx, |ui| {
-                if let Err(e) = &self.host {
-                    ui.label(
-                        RichText::new(format!("Plug-ins failed to load: {e}"))
-                            .color(color("semantic.danger")),
-                    );
-                }
-                match &self.scene {
-                    Some((scene, path, tris)) => {
-                        ui.label(RichText::new(file_name(path)).strong());
-                        ui.label(muted(&format!("{tris} triangles")));
-                        ui.separator();
-                        self.tree.ui(ui, scene);
-                    }
-                    None => {
-                        ui.label(muted("File › Open… or drop a model here."));
-                    }
-                }
-                if let Some((what, _)) = &self.job {
-                    ui.horizontal(|ui| {
-                        ui.spinner();
-                        ui.label(muted(what));
+            .frame(frame.inner_margin(egui::Margin::symmetric(10, 3)))
+            .show(ui, |ui| {
+                ui.horizontal(|ui| {
+                    ui.label(muted(&status.0).size(number("typography.size.xs")));
+                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                        ui.label(
+                            muted(&status.1)
+                                .monospace()
+                                .size(number("typography.size.xs")),
+                        );
                     });
-                }
-                if let Some((msg, is_error)) = &self.message {
-                    ui.label(RichText::new(msg).color(color(if *is_error {
-                        "semantic.danger"
-                    } else {
-                        "semantic.success"
-                    })));
-                }
+                });
             });
-        egui::Window::new(eyebrow("Look"))
-            .open(&mut self.panels[1])
-            .anchor(Align2::RIGHT_TOP, [-12.0, view_cube::below()])
-            .default_width(260.0)
-            .resizable(false)
-            .show(ctx, |ui| {
-                look::ui(
-                    ui,
-                    &mut self.lighting,
-                    &mut self.display,
-                    self.wireframe_supported,
-                )
+        let collapsed = |ui: &mut egui::Ui, icon: &str, tip: &str| {
+            ui.add_space(4.0);
+            ui.button(icon).on_hover_text(tip).clicked()
+        };
+        if self.layout.left {
+            egui::Panel::left("scene-panel")
+                .resizable(true)
+                .default_size(panels::LEFT_WIDTH)
+                .frame(frame)
+                .show(ui, |ui| {
+                    ui.horizontal(|ui| {
+                        ui.label(eyebrow("Scene"));
+                        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                            if ui
+                                .small_button(icons::CARET_LEFT)
+                                .on_hover_text("Hide the scene panel")
+                                .clicked()
+                            {
+                                self.layout.left = false;
+                            }
+                        });
+                    });
+                    egui::ScrollArea::vertical().show(ui, |ui| self.scene_contents(ui));
+                });
+        } else {
+            egui::Panel::left("scene-panel-collapsed")
+                .resizable(false)
+                .exact_size(panels::COLLAPSED_WIDTH)
+                .frame(frame.inner_margin(egui::Margin::same(2)))
+                .show(ui, |ui| {
+                    if collapsed(ui, icons::CARET_RIGHT, "Show the scene panel") {
+                        self.layout.left = true;
+                    }
+                });
+        }
+        if self.layout.right {
+            egui::Panel::right("properties-panel")
+                .resizable(true)
+                .default_size(panels::RIGHT_WIDTH)
+                .frame(frame)
+                .show(ui, |ui| {
+                    ui.horizontal(|ui| {
+                        ui.label(eyebrow("Properties"));
+                        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                            if ui
+                                .small_button(icons::CARET_RIGHT)
+                                .on_hover_text("Hide the properties panel")
+                                .clicked()
+                            {
+                                self.layout.right = false;
+                            }
+                        });
+                    });
+                    egui::ScrollArea::vertical().show(ui, |ui| {
+                        if let Some((scene, _, _)) = &self.scene {
+                            ui.label(eyebrow("Selection"));
+                            self.tree.part_details(ui, scene, &self.textures);
+                            ui.separator();
+                        }
+                        ui.label(eyebrow(match self.layout.tab {
+                            panels::Tab::View => "View",
+                            panels::Tab::Display => "Display",
+                            panels::Tab::Lighting => "Lighting",
+                        }));
+                        look::details(
+                            ui,
+                            self.layout.tab,
+                            &mut self.lighting,
+                            &mut self.display,
+                            &mut self.stats,
+                        );
+                    });
+                });
+        } else {
+            egui::Panel::right("properties-panel-collapsed")
+                .resizable(false)
+                .exact_size(panels::COLLAPSED_WIDTH)
+                .frame(frame.inner_margin(egui::Margin::same(2)))
+                .show(ui, |ui| {
+                    if collapsed(ui, icons::CARET_LEFT, "Show the properties panel") {
+                        self.layout.right = true;
+                    }
+                });
+        }
+    }
+
+    /// The scene panel's body: file, tree, job and messages (the former Scene window).
+    fn scene_contents(&mut self, ui: &mut egui::Ui) {
+        let muted = |t: &str| RichText::new(t).color(color("core.muted"));
+        if let Err(e) = &self.host {
+            ui.label(
+                RichText::new(format!("Plug-ins failed to load: {e}"))
+                    .color(color("semantic.danger")),
+            );
+        }
+        match &self.scene {
+            Some((scene, path, tris)) => {
+                ui.label(RichText::new(file_name(path)).strong());
+                ui.label(muted(&format!("{tris} triangles")));
+                ui.separator();
+                self.tree.ui(ui, scene);
+            }
+            None => {
+                ui.label(muted("File › Open… or drop a model here."));
+            }
+        }
+        if let Some((what, _)) = &self.job {
+            ui.horizontal(|ui| {
+                ui.spinner();
+                ui.label(muted(what));
             });
+        }
+        if let Some((msg, is_error)) = &self.message {
+            ui.label(RichText::new(msg).color(color(if *is_error {
+                "semantic.danger"
+            } else {
+                "semantic.success"
+            })));
+        }
     }
 
     /// Applies Up Axis (relative to the file's own axes) or Reset Orientation to the open model.
@@ -628,9 +729,9 @@ impl App {
         self.nav.set_scene(scene);
     }
 
-    #[cfg(target_os = "macos")]
-    fn menu_action(&mut self, action: menu::Action, ctx: &egui::Context) {
-        use menu::Action as A;
+    /// Carries out a menu or ribbon command.
+    fn apply(&mut self, action: commands::Action, ctx: &egui::Context) {
+        use commands::Action as A;
         match action {
             A::Settings => self.settings_open = true,
             A::Open => self.open_dialog(),
@@ -645,6 +746,17 @@ impl App {
             }
             A::FrameModel => self.nav.frame_model(),
             A::HomeView => self.nav.cube_action(view_cube::Action::Home),
+            A::StandardView(dir) => self.nav.cube_action(view_cube::Action::Direction(dir)),
+            A::ToggleGrid => self.show_grid = !self.show_grid,
+            A::ToggleShadows => {
+                self.lighting.shadows = match self.lighting.shadows {
+                    vitrine_render::Shadows::Off => vitrine_render::Shadows::Soft,
+                    _ => vitrine_render::Shadows::Off,
+                }
+            }
+            A::ToggleAo => self.lighting.ao = !self.lighting.ao,
+            A::ToggleSky => self.lighting.sky = !self.lighting.sky,
+            A::ToggleRibbon => self.layout.ribbon = !self.layout.ribbon,
             A::Display(d) => {
                 if d != self.display
                     && (self.wireframe_supported
@@ -659,8 +771,8 @@ impl App {
                 }
             }
             A::Lighting(p) => self.lighting = vitrine_render::Lighting::preset(p),
-            A::ScenePanel => self.panels[0] = !self.panels[0],
-            A::LookPanel => self.panels[1] = !self.panels[1],
+            A::ScenePanel => self.layout.left = !self.layout.left,
+            A::PropertiesPanel => self.layout.right = !self.layout.right,
             A::Statistics => self.stats = !self.stats,
             A::Shortcuts => {
                 self.settings_open = true;
@@ -669,31 +781,26 @@ impl App {
         }
     }
 
-    fn status(&self, ctx: &egui::Context) {
+    /// Status bar text: what is open (left) and timing (right).
+    fn status_text(&self, ctx: &egui::Context) -> (String, String) {
         let dt = ctx.input(|i| i.stable_dt).max(1e-4);
-        let mut text = format!("{:.0} fps", 1.0 / dt);
-        if self.stats {
-            let [verts, parts, textures] = self.model_stats;
-            let tris = self.scene.as_ref().map_or(0, |(_, _, t)| *t);
-            text = format!(
-                "{:.1} ms · {text}\n{tris} triangles · {verts} vertices\n{parts} parts · {textures} textures",
-                dt * 1000.0
-            );
-        }
-        egui::Area::new(Id::unique("status"))
-            .anchor(Align2::RIGHT_BOTTOM, [-16.0, -16.0])
-            .interactable(false)
-            .show(ctx, |ui| {
-                ui.add(
-                    egui::Label::new(
-                        RichText::new(text)
-                            .monospace()
-                            .size(11.0)
-                            .color(color("ramp.graphite.600")),
-                    )
-                    .extend(),
-                );
-            });
+        let [verts, parts, textures] = self.model_stats;
+        let left = match &self.scene {
+            Some((_, path, tris)) if self.stats => format!(
+                "{} · {tris} triangles · {verts} vertices · {parts} parts · {textures} textures",
+                file_name(path)
+            ),
+            Some((_, path, tris)) => {
+                format!("{} · {tris} triangles · {parts} parts", file_name(path))
+            }
+            None => "No model".into(),
+        };
+        let right = if self.stats {
+            format!("{:.1} ms · {:.0} fps", dt * 1000.0, 1.0 / dt)
+        } else {
+            format!("{:.0} fps", 1.0 / dt)
+        };
+        (left, right)
     }
 }
 
@@ -705,7 +812,7 @@ impl eframe::App for App {
     fn save(&mut self, storage: &mut dyn eframe::Storage) {
         eframe::set_value(storage, CAP_SETTINGS_KEY, &self.nav.cap_settings);
         eframe::set_value(storage, STATS_KEY, &self.stats);
-        eframe::set_value(storage, PANELS_KEY, &self.panels);
+        eframe::set_value(storage, panels::LAYOUT_KEY, &self.layout);
         eframe::set_value(storage, RECENT_KEY, &self.recent);
         if let Ok(host) = &self.host {
             let disabled: Vec<&String> = host
@@ -722,17 +829,40 @@ impl eframe::App for App {
         let ctx = ui.ctx().clone();
         self.handle_input(&ctx);
         self.poll_job(&ctx);
-        egui::CentralPanel::default()
-            .frame(Frame::NONE)
-            .show(ui, |ui| self.viewport(ui));
-        self.panels(&ctx);
-        if let Some((scene, _, _)) = &self.scene {
-            self.tree.preview(&ctx, scene, &self.textures);
+        let state = ribbon::State {
+            has_model: self.scene.is_some(),
+            display: self.display,
+            wireframe_ok: self.wireframe_supported,
+            lighting: &self.lighting,
+            show_grid: self.show_grid,
+            stats: self.stats,
+        };
+        let actions = egui::Panel::top("ribbon")
+            .resizable(false)
+            .frame(
+                Frame::new()
+                    .fill(color("core.surface"))
+                    .stroke((1.0, color("semantic.border")))
+                    .inner_margin(egui::Margin::symmetric(8, 4)),
+            )
+            .show(ui, |ui| ribbon::show(ui, &mut self.layout, &state))
+            .inner;
+        for action in actions {
+            self.apply(action, &ctx);
         }
+        self.docked(ui);
+        let view = egui::CentralPanel::default()
+            .frame(Frame::NONE)
+            .show(ui, |ui| self.viewport(ui))
+            .response
+            .rect;
         if let Some(o) = self.tree.orient_request.take() {
             self.reorient(o);
         }
-        self.nav.mode_pill(&ctx);
+        self.nav.mode_pill(
+            &ctx,
+            view.center_bottom() - egui::vec2(0.0, number("space.4")),
+        );
         let (live, connected) = (self.nav.cap_live, self.nav.cap_connected());
         settings::window(
             &ctx,
@@ -747,7 +877,6 @@ impl eframe::App for App {
                 show_shortcuts: std::mem::take(&mut self.show_shortcuts),
             },
         );
-        self.status(&ctx);
         #[cfg(target_os = "macos")]
         {
             self.menu.set_recent(&self.recent);
@@ -757,8 +886,8 @@ impl eframe::App for App {
                 display: self.display,
                 wireframe_ok: self.wireframe_supported,
                 preset: self.lighting.preset,
-                scene_panel: self.panels[0],
-                look_panel: self.panels[1],
+                scene_panel: self.layout.left,
+                properties_panel: self.layout.right,
                 stats: self.stats,
             });
         }

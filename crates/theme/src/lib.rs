@@ -102,6 +102,26 @@ pub mod icons {
     pub const EYE_SLASH: &str = "\u{e224}";
     pub const GHOST: &str = "\u{e62a}";
     pub const HOUSE: &str = "\u{e2c2}";
+    pub const SUN: &str = "\u{e472}";
+    pub const CLOUD: &str = "\u{e1aa}";
+    pub const MOON: &str = "\u{e330}";
+    pub const SQUARE: &str = "\u{e45e}";
+    pub const CIRCLE_HALF: &str = "\u{e18c}";
+    pub const CUBE: &str = "\u{e1da}";
+    pub const GRID_FOUR: &str = "\u{e296}";
+    pub const FRAME_CORNERS: &str = "\u{e626}";
+    pub const CHART_BAR: &str = "\u{e150}";
+    pub const PALETTE: &str = "\u{e6c8}";
+    pub const POLYGON: &str = "\u{e6d0}";
+    pub const CARET_UP: &str = "\u{e13c}";
+    pub const CARET_DOWN: &str = "\u{e136}";
+    pub const CARET_LEFT: &str = "\u{e138}";
+    pub const CARET_RIGHT: &str = "\u{e13a}";
+    pub const SIDEBAR_SIMPLE: &str = "\u{ec24}";
+    pub const LIGHTBULB: &str = "\u{e2dc}";
+    pub const CIRCLE_DASHED: &str = "\u{e602}";
+    pub const CUBE_FOCUS: &str = "\u{ed0a}";
+    pub const SLIDERS: &str = "\u{e432}";
 }
 
 /// Arial from the system (the brand font), egui's defaults, then Phosphor icons as fallbacks.

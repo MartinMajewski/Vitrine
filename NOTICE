@@ -20,3 +20,8 @@ to file URLs.
 
 crates/theme/assets/Phosphor.ttf — Phosphor Icons, regular weight (https://github.com/phosphor-icons/web,
 src/regular/Phosphor.ttf), MIT License, Copyright (c) 2020-2021 Phosphor Icons.
+
+apps/vitrine/src/ribbon/layout.rs — vendored from SolidCraft (https://github.com/tangency-labs/solidcraft),
+crates/ui-kit/src/ribbon.rs (ribbon layout: fit, collapse, » overflow, label wrapping) and its tests,
+commit 3e8251a58b, MIT OR Apache-2.0, (c) 2026 SolidCraft contributors; trimmed (no right-to-left
+labels, no widget registry or SolidCraft tokens).

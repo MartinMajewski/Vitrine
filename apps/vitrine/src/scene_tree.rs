@@ -277,124 +277,117 @@ impl SceneTree {
     }
 
     /// The floating preview card for the selected item.
-    pub fn preview(
+    /// The selected tree item's details (the former floating preview card), drawn in the
+    /// Properties panel; a hint when nothing is selected.
+    pub fn part_details(
         &mut self,
-        ctx: &egui::Context,
+        ui: &mut egui::Ui,
         scene: &Scene,
         textures: &[Option<DecodedTexture>],
     ) {
-        let Some(item) = self.selected else { return };
-        let mut open = true;
-        let title = RichText::new("PREVIEW")
-            .size(11.0)
-            .color(color("core.line"))
-            .extra_letter_spacing(1.5);
-        egui::Window::new(title)
-            .open(&mut open)
-            .default_pos([300.0, 12.0])
-            .resizable(false)
-            .show(ctx, |ui| {
-                ui.set_max_width(PREVIEW as f32);
-                let muted = |t: String| RichText::new(t).color(color("core.muted"));
-                match item {
-                    Item::Node(i) => {
-                        let n = &scene.nodes[i as usize];
-                        let (s, r, t) = n.transform.to_scale_rotation_translation();
-                        ui.label(RichText::new(&n.name).strong());
-                        ui.label(muted(format!(
-                            "{} parts · {} children",
-                            n.meshes.len(),
-                            n.children.len()
-                        )));
-                        ui.label(muted(format!("move {:.1} {:.1} {:.1}", t.x, t.y, t.z)));
-                        ui.label(muted(format!("scale {:.3} {:.3} {:.3}", s.x, s.y, s.z)));
-                        let (ax, angle) = r.to_axis_angle();
-                        ui.label(muted(format!(
-                            "turn {:.1}° about {:.2} {:.2} {:.2}",
-                            angle.to_degrees(),
-                            ax.x,
-                            ax.y,
-                            ax.z
-                        )));
+        let Some(item) = self.selected else {
+            ui.label(
+                RichText::new("Select a part in the tree or the view to see its details.")
+                    .color(color("core.muted")),
+            );
+            return;
+        };
+        ui.set_max_width(PREVIEW as f32);
+        let muted = |t: String| RichText::new(t).color(color("core.muted"));
+        match item {
+            Item::Node(i) => {
+                let n = &scene.nodes[i as usize];
+                let (s, r, t) = n.transform.to_scale_rotation_translation();
+                ui.label(RichText::new(&n.name).strong());
+                ui.label(muted(format!(
+                    "{} parts · {} children",
+                    n.meshes.len(),
+                    n.children.len()
+                )));
+                ui.label(muted(format!("move {:.1} {:.1} {:.1}", t.x, t.y, t.z)));
+                ui.label(muted(format!("scale {:.3} {:.3} {:.3}", s.x, s.y, s.z)));
+                let (ax, angle) = r.to_axis_angle();
+                ui.label(muted(format!(
+                    "turn {:.1}° about {:.2} {:.2} {:.2}",
+                    angle.to_degrees(),
+                    ax.x,
+                    ax.y,
+                    ax.z
+                )));
+            }
+            Item::Mesh(_, i) => {
+                let m = &scene.meshes[i as usize];
+                ui.label(
+                    RichText::new(if m.name.is_empty() {
+                        format!("Part {i}")
+                    } else {
+                        m.name.clone()
+                    })
+                    .strong(),
+                );
+                ui.label(muted(format!(
+                    "{} vertices · {} triangles",
+                    m.vertex_count(),
+                    m.triangle_count()
+                )));
+                let has = |v: &Vec<f32>| if v.is_empty() { "–" } else { "✓" };
+                ui.label(muted(format!(
+                    "normals {} · UVs {} · colours {}",
+                    has(&m.normals),
+                    has(&m.uvs),
+                    has(&m.colors)
+                )));
+            }
+            Item::Shader(i) => {
+                let m = &scene.materials[i as usize];
+                ui.label(RichText::new("Vitrine PBR").strong());
+                ui.label(muted("Metallic-roughness, glTF 2.0 model.".into()));
+                ui.label(muted(format!(
+                    "alpha {:?} · {}",
+                    m.alpha_mode,
+                    if m.double_sided {
+                        "double-sided"
+                    } else {
+                        "single-sided"
                     }
-                    Item::Mesh(_, i) => {
-                        let m = &scene.meshes[i as usize];
-                        ui.label(
-                            RichText::new(if m.name.is_empty() {
-                                format!("Part {i}")
-                            } else {
-                                m.name.clone()
-                            })
-                            .strong(),
-                        );
-                        ui.label(muted(format!(
-                            "{} vertices · {} triangles",
-                            m.vertex_count(),
-                            m.triangle_count()
-                        )));
-                        let has = |v: &Vec<f32>| if v.is_empty() { "–" } else { "✓" };
-                        ui.label(muted(format!(
-                            "normals {} · UVs {} · colours {}",
-                            has(&m.normals),
-                            has(&m.uvs),
-                            has(&m.colors)
-                        )));
+                )));
+                ui.label(muted(
+                    "Full shading arrives with lighting (007) and materials (008).".into(),
+                ));
+            }
+            Item::Material(i) => {
+                let m = scene.materials[i as usize].clone();
+                let base = m.base_color_texture.and_then(|t| decoded(textures, t));
+                let image = sphere(&m, base, PREVIEW);
+                self.show(ui, item, image);
+                ui.label(RichText::new(&m.name).strong());
+                let [r, g, b, a] = m.base_color;
+                ui.label(muted(format!("base {r:.2} {g:.2} {b:.2} {a:.2}")));
+                ui.label(muted(format!(
+                    "metallic {:.2} · roughness {:.2}",
+                    m.metallic, m.roughness
+                )));
+            }
+            Item::Texture(t, slot) => {
+                let Some((pixels, size)) = decoded(textures, t) else {
+                    ui.label(
+                        RichText::new("Can't decode this image.").color(color("semantic.danger")),
+                    );
+                    return;
+                };
+                let image = masked(pixels, size, self.channels);
+                self.show(ui, item, image);
+                ui.horizontal(|ui| {
+                    for (i, name) in ["R", "G", "B", "A"].iter().enumerate() {
+                        ui.toggle_value(&mut self.channels[i], *name);
                     }
-                    Item::Shader(i) => {
-                        let m = &scene.materials[i as usize];
-                        ui.label(RichText::new("Vitrine PBR").strong());
-                        ui.label(muted("Metallic-roughness, glTF 2.0 model.".into()));
-                        ui.label(muted(format!(
-                            "alpha {:?} · {}",
-                            m.alpha_mode,
-                            if m.double_sided {
-                                "double-sided"
-                            } else {
-                                "single-sided"
-                            }
-                        )));
-                        ui.label(muted(
-                            "Full shading arrives with lighting (007) and materials (008).".into(),
-                        ));
-                    }
-                    Item::Material(i) => {
-                        let m = scene.materials[i as usize].clone();
-                        let base = m.base_color_texture.and_then(|t| decoded(textures, t));
-                        let image = sphere(&m, base, PREVIEW);
-                        self.show(ui, item, image);
-                        ui.label(RichText::new(&m.name).strong());
-                        let [r, g, b, a] = m.base_color;
-                        ui.label(muted(format!("base {r:.2} {g:.2} {b:.2} {a:.2}")));
-                        ui.label(muted(format!(
-                            "metallic {:.2} · roughness {:.2}",
-                            m.metallic, m.roughness
-                        )));
-                    }
-                    Item::Texture(t, slot) => {
-                        let Some((pixels, size)) = decoded(textures, t) else {
-                            ui.label(
-                                RichText::new("Can't decode this image.")
-                                    .color(color("semantic.danger")),
-                            );
-                            return;
-                        };
-                        let image = masked(pixels, size, self.channels);
-                        self.show(ui, item, image);
-                        ui.horizontal(|ui| {
-                            for (i, name) in ["R", "G", "B", "A"].iter().enumerate() {
-                                ui.toggle_value(&mut self.channels[i], *name);
-                            }
-                        });
-                        let tex = &scene.textures[t as usize];
-                        ui.label(muted(format!(
-                            "{slot} · {}×{} · {}",
-                            size[0], size[1], tex.mime_type
-                        )));
-                    }
-                }
-            });
-        if !open {
-            self.selected = None;
+                });
+                let tex = &scene.textures[t as usize];
+                ui.label(muted(format!(
+                    "{slot} · {}×{} · {}",
+                    size[0], size[1], tex.mime_type
+                )));
+            }
         }
     }
 
