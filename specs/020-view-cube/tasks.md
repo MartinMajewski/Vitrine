@@ -48,7 +48,8 @@ None: the cube module exists (017).
 
 - [x] T005 [US2] `label_mesh()`: lay out the label with egui, map each glyph vertex onto the face plane (right = up × normal), divide UVs by the font-atlas size, in apps/vitrine/src/view_cube.rs
 - [x] T006 [US2] Draw labels in capitals only when the face's facing is above 0.25, in apps/vitrine/src/view_cube.rs
-- [ ] T010 [US2] Test: for every face, looking along its normal, the label's right vector projects to screen-right and its up vector to screen-up (labels read upright, BOTTOM with FRONT at its top edge), in apps/vitrine/src/view_cube.rs
+- [x] T010 [US2] Test: for every face, looking along its normal, the label's right vector projects to screen-right and its up vector to screen-up (labels read upright, BOTTOM with FRONT at its top edge), in apps/vitrine/src/view_cube.rs
+- [x] T013 [US2] Fix found by T010: the bottom view (cube BOTTOM click) put BACK at the top of the screen, so the BOTTOM label read upside down; `look_along` now uses −Y as screen-up when looking from below (FRONT at the top, as in CAD bottom views); camera test added, in crates/render/src/camera.rs
 
 ---
 
@@ -60,7 +61,7 @@ None: the cube module exists (017).
 
 - [x] T007 [US3] `bounds()` anchors the cube in the top-right corner; `axes()` draws the X/Y/Z indicator in the bottom-left corner, in apps/vitrine/src/view_cube.rs
 - [x] T008 [US3] Draw `axes()` beside the cube (hidden in Game mode) and anchor the Look panel at `view_cube::below()` on the right edge, in apps/vitrine/src/main.rs
-- [ ] T011 [US3] Test: for an 800 × 500 viewport, the cube's bottom edge lies above `below()` (the Look panel's top), in apps/vitrine/src/view_cube.rs
+- [x] T011 [US3] Test: for an 800 × 500 viewport, the cube's bottom edge lies above `below()` (the Look panel's top), in apps/vitrine/src/view_cube.rs
 
 ---
 

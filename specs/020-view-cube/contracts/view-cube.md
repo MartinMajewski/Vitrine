@@ -2,7 +2,7 @@
 
 | Pointer action on | Result |
 |-------------------|--------|
-| Face | camera looks along that axis (e.g. FRONT → from −Y) |
+| Face | camera looks along that axis (e.g. FRONT → from −Y); TOP shows BACK at the top of the screen, BOTTOM shows FRONT at the top |
 | Edge bevel | camera 45° between the two faces |
 | Corner chamfer | camera at 45° elevation, 45° azimuth in that octant |
 | Home icon (top-right of the cube's box) | origin and default view, zoom kept |

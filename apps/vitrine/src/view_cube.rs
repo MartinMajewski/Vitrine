@@ -426,6 +426,39 @@ mod tests {
         assert!(!zones.iter().any(|z| contains(&z.points, Pos2::ZERO)));
     }
     #[test]
+    fn labels_read_upright_on_their_faces() {
+        let rect = Rect::from_min_size(Pos2::ZERO, egui::Vec2::splat(112.));
+        for (n, up, text) in FACES {
+            let mut camera = vitrine_render::OrbitCamera::default();
+            camera.look_along(n);
+            let r = camera.orientation;
+            let centre = project(n, r, rect);
+            // The same right vector label_mesh() lays the text along.
+            let right = up.cross(n);
+            assert!(
+                project(n + right * 0.1, r, rect).x > centre.x + 1.,
+                "{text} mirrored"
+            );
+            assert!(
+                project(n + up * 0.1, r, rect).y < centre.y - 1.,
+                "{text} upside down"
+            );
+        }
+        let bottom = FACES.iter().find(|f| f.2 == "BOTTOM").unwrap();
+        assert_eq!(
+            bottom.1,
+            Vec3::NEG_Y,
+            "BOTTOM reads with FRONT at its top edge"
+        );
+    }
+    #[test]
+    fn look_panel_starts_below_the_cube() {
+        let viewport = Rect::from_min_size(Pos2::ZERO, egui::vec2(800., 500.));
+        let cube = bounds(viewport);
+        assert!(cube.bottom() - viewport.top() < below());
+        assert!(cube.right() <= viewport.right() && cube.top() >= viewport.top());
+    }
+    #[test]
     fn corners_are_one_chamfer_looking_from_45_45() {
         let corners: Vec<_> = polygons().into_iter().filter(|p| p.0.len() == 3).collect();
         assert_eq!(corners.len(), 8);

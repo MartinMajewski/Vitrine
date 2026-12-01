@@ -46,6 +46,7 @@ FRONT, BACK, LEFT, RIGHT, TOP and BOTTOM are printed on their faces: they turn a
 
 1. **Given** the default view, **Then** the visible labels read left to right and upright on their faces (BOTTOM reads with FRONT at its top edge).
 2. **Given** a face turned almost edge-on, **Then** its label is not drawn.
+3. **Given** any view, **When** the owner clicks BOTTOM, **Then** the view from below shows FRONT at the top of the screen and the BOTTOM label reads upright.
 
 ---
 

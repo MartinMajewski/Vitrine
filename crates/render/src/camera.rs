@@ -29,10 +29,15 @@ impl Default for OrbitCamera {
 }
 
 impl OrbitCamera {
-    /// Eye-side direction; exact poles use world +Y as screen up.
+    /// Eye-side direction. Exact poles: from above, +Y (back) is screen up; from below, −Y
+    /// (front) is screen up, as CAD bottom views are drawn.
     pub fn look_along(&mut self, dir: Vec3) {
         let Some(z) = dir.try_normalize() else { return };
-        let up = if z.z.abs() > 0.9999 { Vec3::Y } else { Vec3::Z };
+        let up = if z.z.abs() > 0.9999 {
+            Vec3::Y * z.z.signum()
+        } else {
+            Vec3::Z
+        };
         let x = up.cross(z).normalize();
         self.orientation = Quat::from_mat3(&Mat3::from_cols(x, z.cross(x), z));
     }
@@ -270,6 +275,24 @@ mod focus_tests {
                 }
             }
         }
+    }
+    #[test]
+    fn pole_views_keep_front_towards_the_viewer_side() {
+        let mut c = OrbitCamera::default();
+        c.look_along(Vec3::Z);
+        assert!(
+            (c.orientation * Vec3::Y).abs_diff_eq(Vec3::Y, 1e-5),
+            "top: back is up"
+        );
+        c.look_along(-Vec3::Z);
+        assert!(
+            (c.orientation * Vec3::Y).abs_diff_eq(-Vec3::Y, 1e-5),
+            "bottom: front is up"
+        );
+        assert!(
+            (c.orientation * Vec3::X).abs_diff_eq(Vec3::X, 1e-5),
+            "bottom: right is right"
+        );
     }
     #[test]
     fn pivot_stays_on_screen() {
