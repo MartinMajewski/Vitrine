@@ -1,31 +1,91 @@
 # Feature Specification: Save and Save As
 
-**Created**: 2026-12-01 | **Status**: Ready
+**Feature Branch**: `019-save`
 
-## User Scenarios & Testing
+**Created**: 2026-12-01 (backfilled through `/speckit-specify` on 2026-12-01)
 
-### User Story 1 — Save writes back to the open file (P1)
-Martin opens a model, changes its Up Axis and picks File › Save (⌘S). The model is written over the file it came from, same name, same format. Related files (OBJ's `.mtl`, textures) follow 018's rule: ask once before replacing files with different content.
-**Acceptance**: after Save, reopening the file shows the change.
+**Status**: Implemented (build 140), awaiting owner approval
 
-### User Story 2 — Save As picks a name and a format (P1)
-File › Save As… (⇧⌘S) opens the save dialog (today's Export) where name and format are chosen. After it succeeds, the saved file becomes the open document, so a later Save writes there.
+**Input**: User description: "Change the wording from Export to Save (Saves the object with same name and same extension) / Save As (Gives the save dialog where the user can chose a name and a new format)"
+
+## User Scenarios & Testing *(mandatory)*
+
+### User Story 1 - Save writes back to the open file (Priority: P1)
+
+The owner opens a model, changes it (for example its up axis) and chooses File › Save or presses ⌘S. The model is written over the file it was opened from, keeping its name and its format, with no dialog.
+
+**Why this priority**: Saving a change in place is the everyday action; today it needs a dialog and a manual overwrite.
+
+**Independent Test**: Open a sample, change its up axis, Save, reopen the same file: the change is there.
+
+**Acceptance Scenarios**:
+
+1. **Given** an open model loaded from `kart.obj`, **When** the owner chooses Save, **Then** `kart.obj` is rewritten in OBJ format and the panel reports "Saved kart.obj".
+2. **Given** the save also writes companion files (material file, textures) that already exist with different content, **When** the owner chooses Save, **Then** Vitrine asks once before replacing them, and Cancel writes nothing.
+3. **Given** writing fails (e.g. the file is read-only), **When** the owner chooses Save, **Then** an error is shown and the open document is unchanged.
+
+---
+
+### User Story 2 - Save As picks a new name and format (Priority: P1)
+
+The owner chooses File › Save As… or presses ⇧⌘S. The save dialog opens in the model's folder with its name filled in; the owner picks a name and any format that can be written. After a successful save the new file is the open document, so a later Save writes there.
+
+**Why this priority**: It replaces Export, the only way to convert a model to another format.
+
+**Independent Test**: Save As `.stl`, then Save: only the `.stl` changes, the original file is untouched.
+
+**Acceptance Scenarios**:
+
+1. **Given** an open `kart.obj`, **When** the owner Saves As `kart.stl`, **Then** `kart.stl` is written as STL and the panel shows `kart.stl` as the open model.
+2. **Given** that Save As, **When** the owner then chooses Save, **Then** `kart.stl` is rewritten and `kart.obj` is not touched.
+3. **Given** the dialog is cancelled, **Then** nothing is written and the open document stays the same.
+
+---
+
+### User Story 3 - Commands are discoverable (Priority: P2)
+
+The File menu shows Save and Save As… with their shortcuts in place of Export…; Settings › Shortcuts lists both.
+
+**Why this priority**: Wording and listing only; the actions work without it.
+
+**Independent Test**: Open the File menu and Settings › Shortcuts.
+
+**Acceptance Scenarios**:
+
+1. **Given** no model is open, **Then** Save and Save As… are disabled.
+2. **Given** a model is open, **Then** both are enabled and show ⌘S and ⇧⌘S.
 
 ### Edge Cases
-- No model open: Save and Save As are disabled.
-- A job is running: both do nothing (as Export today).
-- Writing fails: the error shows in the Scene panel and the open document stays the old path.
 
-## Requirements
-- **FR-001** File menu: "Save" ⌘S and "Save As…" ⇧⌘S replace "Export…".
-- **FR-002** Save exports with the plug-in for the open file's extension to the open file's path, no dialog.
-- **FR-003** A successful Save As makes the new path the open document (name in the Scene panel, target of Save).
-- **FR-004** Settings › Shortcuts lists ⌘S Save and ⇧⌘S Save As.
+- A save or open is already running: Save and Save As do nothing until it finishes.
+- The format of the open file cannot be written (its plug-in is turned off): Save reports an error; Save As still offers the formats that can be written.
+- Save rewrites the file through the format's writer, so data Vitrine does not read (e.g. animations) is dropped, as with the former Export.
 
-## Success Criteria
-- **SC-001** In the app: Up Axis +Y on a sample, ⌘S, reopen → reoriented.
-- **SC-002** Save As to `.stl`, then ⌘S writes the `.stl`, not the original.
+## Requirements *(mandatory)*
+
+### Functional Requirements
+
+- **FR-001**: The File menu MUST offer "Save" (⌘S) and "Save As…" (⇧⌘S) instead of "Export…".
+- **FR-002**: Save MUST write the open model to the file it was opened from (or last saved as), in that file's format, without a dialog.
+- **FR-003**: Save As MUST open a save dialog pre-filled with the model's name and folder, offering every format that can be written.
+- **FR-004**: After a successful Save As, the saved file MUST become the open document (shown name and target of the next Save).
+- **FR-005**: Companion files that already exist with different content MUST only be replaced after one confirmation (018's rule); Cancel MUST write nothing.
+- **FR-006**: Save and Save As MUST be disabled when no model is open.
+- **FR-007**: Settings › Shortcuts MUST list ⌘S Save and ⇧⌘S Save As.
+
+### Key Entities
+
+- **Open document**: the model on screen and the file it belongs to; Save writes to that file, Save As changes it.
+
+## Success Criteria *(mandatory)*
+
+### Measurable Outcomes
+
+- **SC-001**: Saving a change in place takes one keystroke (⌘S) and no dialog.
+- **SC-002**: After Save, reopening the file shows the change in 100 % of tries with each built-in format (STL, OBJ, 3MF, glTF/GLB).
+- **SC-003**: After Save As to another format followed by Save, the original file's modification time is unchanged.
 
 ## Assumptions
-- No "edited" dot or close-without-saving prompt; Vitrine has no document model beyond the open file.
-- Save rewrites through the exporter, so data the format plug-in does not read (e.g. glTF animations) is lost, as with Export today.
+
+- Vitrine has no "unsaved changes" marker or close-without-saving prompt; there is no document model beyond the open file.
+- The former Export behaviour (dialog, format choice, confirmation for companion files) is reused unchanged by Save As.
