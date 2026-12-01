@@ -20,7 +20,7 @@ View holds the camera modes (Orbit 1, Turntable 2, Game 3), Frame Model (F), Hom
 Window: Minimize, Zoom, Bring All to Front. Help › Keyboard Shortcuts opens Settings with the Shortcuts section open.
 
 ### Edge Cases
-- Single keys 1/2/3/F keep working through the viewport (menus show them as hints only); they are not swallowed while typing in a text field.
+- Single keys 1/2/3/F keep working through the viewport (they are not menu shortcuts); they are not swallowed while typing in a text field.
 - Wireframe and Hide Back Edges are disabled when the GPU can't draw wireframes; Hide Back Edges is disabled unless Wireframe is on.
 - Export and Frame Model are disabled with no model; Open/Open Recent wait while a file is already loading (same as today).
 - Home View in 016 resets the camera to the default view of the model; 017 refines it.
