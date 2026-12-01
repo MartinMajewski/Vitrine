@@ -48,6 +48,9 @@ pub struct Navigation {
     /// The gear on the mode pill was clicked; the app opens Settings and clears it.
     pub settings_requested: bool,
     bounds: Option<(Vec3, Vec3)>,
+    pivot: Vec3,
+    selected: Option<vitrine_scene::PartKey>,
+    selected_center: Option<Vec3>,
     /// Model triangles for game-mode collision; handed to physics on first entry.
     collision: Option<(Vec<Vec3>, Vec<[u32; 3]>)>,
     error: Option<String>,
@@ -68,6 +71,9 @@ impl Navigation {
             cap_live: [0.0; 6],
             settings_requested: false,
             bounds: None,
+            pivot: Vec3::ZERO,
+            selected: None,
+            selected_center: None,
             collision: None,
             error: None,
         }
@@ -83,6 +89,8 @@ impl Navigation {
     }
 
     pub fn set_scene(&mut self, scene: &Scene) {
+        self.selected = None;
+        self.selected_center = None;
         self.bounds = scene.bounds();
         let mut vertices = Vec::new();
         let mut triangles = Vec::new();
@@ -117,11 +125,38 @@ impl Navigation {
             self.world.set_model(lo, hi);
             let lift = self.world.model_offset();
             self.orbit.frame(lo + lift, hi + lift);
+            self.pivot = self.orbit.target;
         } else {
             self.world.clear_model(); // an empty model must not keep the previous one's body
         }
         if self.mode == Mode::Game {
             self.enter_game();
+        }
+    }
+
+    pub fn select_part(&mut self, scene: Option<&Scene>, key: Option<vitrine_scene::PartKey>) {
+        if self.selected == key {
+            return;
+        }
+        if let Some(center) = self.selected_center {
+            self.pivot = center + self.world.model_offset();
+        }
+        self.selected = key;
+        self.selected_center = scene.and_then(|s| part_center(s, key?));
+    }
+
+    pub fn cube_action(&mut self, action: crate::view_cube::Action) {
+        self.spin = false;
+        match action {
+            crate::view_cube::Action::Direction(dir) => self.orbit.look_along(dir),
+            crate::view_cube::Action::Home => {
+                let distance = self.orbit.distance;
+                self.orbit = OrbitCamera {
+                    distance,
+                    ..Default::default()
+                };
+                self.pivot = Vec3::ZERO;
+            }
         }
     }
 
@@ -148,6 +183,7 @@ impl Navigation {
         if let Some((lo, hi)) = self.bounds {
             let lift = self.world.model_offset();
             self.orbit.frame(lo + lift, hi + lift);
+            self.pivot = self.orbit.target;
         }
     }
 
@@ -252,6 +288,10 @@ impl Navigation {
                         * dt;
                 }
                 rotate += glam::vec2(self.pad.right.x, -self.pad.right.y) * 360.0 * dt;
+                let old_orientation = self.orbit.orientation;
+                let pivot = self
+                    .selected_center
+                    .map_or(self.pivot, |c| c + self.world.model_offset());
                 if self.mode == Mode::Orbit {
                     self.orbit.trackball(rotate);
                     self.orbit.orientation = space_mouse::orbit_turn(
@@ -266,11 +306,20 @@ impl Navigation {
                     {
                         rotate.x += 0.35 / 0.008 * dt;
                     }
-                    self.orbit.turntable(rotate);
+                    if rotate != glam::Vec2::ZERO {
+                        self.orbit.turntable(rotate);
+                    }
                     let (yaw, pitch) = self.orbit.yaw_pitch();
-                    self.orbit
-                        .set_yaw_pitch(yaw + motion.yaw, pitch + motion.pitch);
+                    if motion.yaw != 0. || motion.pitch != 0. {
+                        self.orbit
+                            .set_yaw_pitch(yaw + motion.yaw, pitch + motion.pitch);
+                    }
                 }
+                let turn = self.orbit.orientation * old_orientation.inverse();
+                self.orbit.orientation = old_orientation;
+                self.orbit.orbit_about(pivot, turn);
+                self.pivot = pivot;
+                let before_pan = self.orbit.target;
                 self.orbit.slide(motion.slide);
                 self.orbit.dolly(motion.forward);
                 if response.dragged_by(egui::PointerButton::Secondary)
@@ -282,6 +331,12 @@ impl Navigation {
                     glam::vec2(-self.pad.left.x, self.pad.left.y) * 600.0 * dt,
                     rect.height(),
                 );
+                if self.selected_center.is_none()
+                    && self.orbit.target != before_pan
+                    && self.orbit.retarget_ground()
+                {
+                    self.pivot = self.orbit.target;
+                }
                 let mut zoom = self.pad.zoom * 900.0 * dt;
                 if response.hovered() {
                     zoom += ui.input(|i| i.smooth_scroll_delta.y + (i.zoom_delta() - 1.0) * 400.0);
@@ -505,5 +560,64 @@ impl Navigation {
     /// Whether a 3D mouse is connected (directly or through its driver).
     pub fn cap_connected(&self) -> bool {
         self.cap.connected
+    }
+}
+
+/// Bounds of actual placed vertices, before the dynamic physics offset.
+fn part_center(scene: &Scene, key: vitrine_scene::PartKey) -> Option<Vec3> {
+    let placed = scene.placed();
+    let part = placed.iter().find(|p| p.key == key)?;
+    let mut lo = Vec3::splat(f32::INFINITY);
+    let mut hi = Vec3::splat(f32::NEG_INFINITY);
+    for v in part.mesh.positions.as_chunks::<3>().0 {
+        let p = part.world.transform_point3(Vec3::from_slice(v));
+        lo = lo.min(p);
+        hi = hi.max(p);
+    }
+    (lo.is_finite() && hi.is_finite()).then_some((lo + hi) * 0.5)
+}
+
+#[cfg(test)]
+mod focus_tests {
+    use super::*;
+    use vitrine_scene::{Mesh, Node};
+    #[test]
+    fn selected_bounds_use_placement_and_selection_never_moves_camera() {
+        let scene = Scene {
+            name: String::new(),
+            unit_meters: 0.001,
+            roots: vec![0],
+            nodes: vec![Node {
+                name: String::new(),
+                transform: Mat4::from_translation(Vec3::new(12., 30., 50.)),
+                meshes: vec![0],
+                children: vec![],
+            }],
+            meshes: vec![Mesh {
+                positions: vec![0., 0., 0., 4., 8., 12.],
+                ..Default::default()
+            }],
+            materials: vec![],
+            textures: vec![],
+        };
+        assert_eq!(part_center(&scene, (0, 0)), Some(Vec3::new(14., 34., 56.)));
+        assert_eq!(part_center(&scene, (1, 0)), None);
+        let mut nav = Navigation::new();
+        let eye = nav.orbit.eye();
+        nav.select_part(Some(&scene), Some((0, 0)));
+        assert_eq!(nav.orbit.eye(), eye);
+        nav.select_part(Some(&scene), None);
+        assert_eq!(
+            nav.pivot,
+            Vec3::new(14., 34., 56.) + nav.world.model_offset()
+        );
+        let distance = nav.orbit.distance;
+        nav.cube_action(crate::view_cube::Action::Home);
+        assert_eq!(nav.orbit.target, Vec3::ZERO);
+        assert_eq!(nav.orbit.distance, distance);
+        assert!(!nav.spin);
+        nav.select_part(Some(&scene), Some((0, 0)));
+        nav.set_scene(&scene);
+        assert_eq!(nav.selected_center, None);
     }
 }

@@ -29,6 +29,36 @@ impl Default for OrbitCamera {
 }
 
 impl OrbitCamera {
+    /// Eye-side direction; exact poles use world +Y as screen up.
+    pub fn look_along(&mut self, dir: Vec3) {
+        let Some(z) = dir.try_normalize() else { return };
+        let up = if z.z.abs() > 0.9999 { Vec3::Y } else { Vec3::Z };
+        let x = up.cross(z).normalize();
+        self.orientation = Quat::from_mat3(&Mat3::from_cols(x, z.cross(x), z));
+    }
+
+    /// Apply a world rotation to eye, target and camera frame about a fixed pivot.
+    pub fn orbit_about(&mut self, pivot: Vec3, turn: Quat) {
+        self.target = pivot + turn * (self.target - pivot);
+        self.orientation = (turn * self.orientation).normalize();
+    }
+
+    /// Retarget on the ground while preserving eye and orientation.
+    pub fn retarget_ground(&mut self) -> bool {
+        let eye = self.eye();
+        let forward = -(self.orientation * Vec3::Z);
+        if forward.z.abs() < 1e-6 {
+            return false;
+        }
+        let distance = -eye.z / forward.z;
+        if !distance.is_finite() || !(MIN_DISTANCE..=MAX_DISTANCE).contains(&distance) {
+            return false;
+        }
+        self.target = eye + forward * distance;
+        self.distance = distance;
+        true
+    }
+
     pub fn eye(&self) -> Vec3 {
         self.target + self.orientation * Vec3::Z * self.distance
     }
@@ -212,5 +242,56 @@ mod tests {
         c.pan(Vec2::new(30.0, -20.0), 800.0);
         assert!(c.target.length() > 0.0);
         assert!(c.target.dot(forward).abs() < 1e-3);
+    }
+}
+
+#[cfg(test)]
+mod focus_tests {
+    use super::*;
+    #[test]
+    fn all_direction_snaps() {
+        for x in -1..=1 {
+            for y in -1..=1 {
+                for z in -1..=1 {
+                    let d = Vec3::new(x as f32, y as f32, z as f32);
+                    if d == Vec3::ZERO {
+                        continue;
+                    }
+                    let mut c = OrbitCamera {
+                        target: Vec3::new(13., 42., -5.),
+                        ..Default::default()
+                    };
+                    let (target, distance) = (c.target, c.distance);
+                    c.look_along(d);
+                    assert!((c.orientation * Vec3::Z).abs_diff_eq(d.normalize(), 1e-5));
+                    assert_eq!(c.target, target);
+                    assert_eq!(c.distance, distance);
+                    assert!(c.view().is_finite());
+                }
+            }
+        }
+    }
+    #[test]
+    fn pivot_stays_on_screen() {
+        let mut c = OrbitCamera::default();
+        let pivot = Vec3::new(30., 45., 12.);
+        let before = c.view().project_point3(pivot);
+        c.orbit_about(pivot, Quat::from_rotation_z(0.7));
+        assert!(c.view().project_point3(pivot).abs_diff_eq(before, 1e-3));
+    }
+    #[test]
+    fn ground_retarget_preserves_view() {
+        let mut c = OrbitCamera::default();
+        c.pan(Vec2::new(40., 12.), 800.);
+        let (eye, view) = (c.eye(), c.view());
+        assert!(c.retarget_ground());
+        assert!(c.target.z.abs() < 1e-3);
+        assert!(c.eye().abs_diff_eq(eye, 1e-3));
+        assert!(c.view().abs_diff_eq(view, 1e-3));
+        c.look_along(Vec3::X);
+        assert!(!c.retarget_ground());
+        c.target.z = 1000.;
+        c.look_along(-Vec3::Z);
+        assert!(!c.retarget_ground());
     }
 }
