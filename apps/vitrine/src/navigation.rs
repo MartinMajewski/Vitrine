@@ -526,10 +526,12 @@ impl Navigation {
         }
     }
 
-    pub fn mode_pill(&mut self, ctx: &egui::Context) {
+    /// The mode buttons, centred with their bottom edge at `at` (the 3D view's bottom centre).
+    pub fn mode_pill(&mut self, ctx: &egui::Context, at: Pos2) {
         let pill = vitrine_theme::number("radius.pill").min(255.0) as u8;
         egui::Area::new(Id::unique("mode-pill"))
-            .anchor(Align2::CENTER_BOTTOM, [0.0, -16.0])
+            .pivot(Align2::CENTER_BOTTOM)
+            .fixed_pos(at)
             .show(ctx, |ui| {
                 Frame::new()
                     .fill(color("core.panel"))

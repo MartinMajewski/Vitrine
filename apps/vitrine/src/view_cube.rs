@@ -46,11 +46,6 @@ pub fn bounds(viewport: Rect) -> Rect {
     )
 }
 
-/// Distance from the viewport top to just below the cube, for panels on the right.
-pub fn below() -> f32 {
-    size() + number("space.4") * 2.
-}
-
 fn project(p: Vec3, rotation: Quat, rect: Rect) -> Pos2 {
     let p = rotation.inverse() * p;
     rect.center() + egui::vec2(p.x, -p.y) * rect.width() * 0.27
@@ -478,13 +473,6 @@ mod tests {
             Vec3::NEG_Y,
             "BOTTOM reads with FRONT at its top edge"
         );
-    }
-    #[test]
-    fn look_panel_starts_below_the_cube() {
-        let viewport = Rect::from_min_size(Pos2::ZERO, egui::vec2(800., 500.));
-        let cube = bounds(viewport);
-        assert!(cube.bottom() - viewport.top() < below());
-        assert!(cube.right() <= viewport.right() && cube.top() >= viewport.top());
     }
     #[test]
     fn corners_are_one_chamfer_looking_from_45_45() {

@@ -24,8 +24,8 @@ description: "Tasks for 024 In-scene menu overhaul"
 
 ## Phase 2: Foundational
 
-- [ ] T004 Move `Action` out of the macOS-only menu module into apps/vitrine/src/commands.rs (platform-independent) with new variants `StandardView(Vec3)`, `ToggleGrid`, `ToggleShadows`, `ToggleAo`, `ToggleSky`, `ToggleRibbon`; rename `App::menu_action` to `App::apply` (no `cfg`) and handle the new variants (grid hidden → transparent grid colours in the callback; Sky toggles `Lighting` sky flag); menu.rs re-exports `commands::Action`; update apps/vitrine/src/main.rs and apps/vitrine/src/menu.rs
-- [ ] T005 `Layout` state `{ ribbon, left, right: bool, tab: Tab }` (default all true, tab Lighting) persisted under `layout.v1`, falling back to `panels.v1` for left/right; unit test of the fallback and a round trip, in apps/vitrine/src/panels.rs
+- [x] T004 Move `Action` out of the macOS-only menu module into apps/vitrine/src/commands.rs (platform-independent) with new variants `StandardView(Vec3)`, `ToggleGrid`, `ToggleShadows`, `ToggleAo`, `ToggleSky`, `ToggleRibbon`; rename `App::menu_action` to `App::apply` (no `cfg`) and handle the new variants (grid hidden → transparent grid colours in the callback; Sky toggles `Lighting` sky flag); menu.rs re-exports `commands::Action`; update apps/vitrine/src/main.rs and apps/vitrine/src/menu.rs
+- [x] T005 `Layout` state `{ ribbon, left, right: bool, tab: Tab }` (default all true, tab Lighting) persisted under `layout.v1`, falling back to `panels.v1` for left/right; unit test of the fallback and a round trip, in apps/vitrine/src/panels.rs
 
 **Checkpoint**: commands and layout state exist; app still shows the old windows.
 
@@ -37,10 +37,10 @@ description: "Tasks for 024 In-scene menu overhaul"
 
 **Independent Test**: quickstart step 2; collapse/expand.
 
-- [ ] T006 [US1] Ribbon data: tabs → groups → buttons (icon, label, `Action`, selected) per data-model.md "Tabs (v1)", built from app state each frame, in apps/vitrine/src/ribbon.rs
-- [ ] T007 [US1] Draw the tab row (active tab accent `core.accent`, double-click or ⌃ toggles `ToggleRibbon`) and the group row: large icon (Phosphor, `typography.size.lg`+) above a wrapped label, group name underneath, separators; use `fit` for narrow widths (Collapsed → one drop-down button; More → » menu); return clicked `Action`s, in apps/vitrine/src/ribbon.rs
-- [ ] T008 [US1] Test: each tab's buttons map to the expected `Action`s; at 800 pt the Lighting groups fit without `More`; at 300 pt something collapses, in apps/vitrine/src/ribbon.rs
-- [ ] T009 [US1] Show the ribbon in a `TopBottomPanel::top` before the other panels; apply its actions through `App::apply`; remove the floating Look window, in apps/vitrine/src/main.rs
+- [x] T006 [US1] Ribbon data: tabs → groups → buttons (icon, label, `Action`, selected) per data-model.md "Tabs (v1)", built from app state each frame, in apps/vitrine/src/ribbon.rs
+- [x] T007 [US1] Draw the tab row (active tab accent `core.accent`, double-click or ⌃ toggles `ToggleRibbon`) and the group row: large icon (Phosphor, `typography.size.lg`+) above a wrapped label, group name underneath, separators; use `fit` for narrow widths (Collapsed → one drop-down button; More → » menu); return clicked `Action`s, in apps/vitrine/src/ribbon.rs
+- [x] T008 [US1] Test: each tab's buttons map to the expected `Action`s; at 800 pt the Lighting groups fit without `More`; at 300 pt something collapses, in apps/vitrine/src/ribbon.rs
+- [x] T009 [US1] Show the ribbon in a `TopBottomPanel::top` before the other panels; apply its actions through `App::apply`; remove the floating Look window, in apps/vitrine/src/main.rs
 
 ---
 
@@ -48,7 +48,7 @@ description: "Tasks for 024 In-scene menu overhaul"
 
 **Independent Test**: quickstart step 3 (left).
 
-- [ ] T010 [US2] Left `SidePanel` (resizable, default 260 pt) with file name, triangle count, the scene tree, job spinner and messages (content of the old Scene window); collapsed state = 20 pt strip with ▸ button; header ◂ collapses; View › Scene Panel toggles it, in apps/vitrine/src/panels.rs and apps/vitrine/src/main.rs
+- [x] T010 [US2] Left `SidePanel` (resizable, default 260 pt) with file name, triangle count, the scene tree, job spinner and messages (content of the old Scene window); collapsed state = 20 pt strip with ▸ button; header ◂ collapses; View › Scene Panel toggles it, in apps/vitrine/src/panels.rs and apps/vitrine/src/main.rs
 
 ---
 
@@ -56,9 +56,9 @@ description: "Tasks for 024 In-scene menu overhaul"
 
 **Independent Test**: quickstart step 3 (right).
 
-- [ ] T011 [US3] Turn the preview card body into `SceneTree::part_details(ui, scene, textures)` (name, material, texture with R/G/B/A, material sphere, visibility) and stop drawing the floating card, in apps/vitrine/src/scene_tree.rs
-- [ ] T012 [US3] Split look.rs: `details(ui, lighting, display, tab)` — Lighting: key/fill/rim, shadows, AO, environment, exposure; Display: wireframe back-edge option; View: statistics switch, in apps/vitrine/src/look.rs
-- [ ] T013 [US3] Right `SidePanel` "Properties": Part section (when a part is selected) then `look::details` for the active tab; collapsible like the left; View › Properties Panel (renamed from Look Panel) toggles it, in apps/vitrine/src/panels.rs, apps/vitrine/src/menu.rs and apps/vitrine/src/main.rs
+- [x] T011 [US3] Turn the preview card body into `SceneTree::part_details(ui, scene, textures)` (name, material, texture with R/G/B/A, material sphere, visibility) and stop drawing the floating card, in apps/vitrine/src/scene_tree.rs
+- [x] T012 [US3] Split look.rs: `details(ui, lighting, display, tab)` — Lighting: key/fill/rim, shadows, AO, environment, exposure; Display: wireframe back-edge option; View: statistics switch, in apps/vitrine/src/look.rs
+- [x] T013 [US3] Right `SidePanel` "Properties": Part section (when a part is selected) then `look::details` for the active tab; collapsible like the left; View › Properties Panel (renamed from Look Panel) toggles it, in apps/vitrine/src/panels.rs, apps/vitrine/src/menu.rs and apps/vitrine/src/main.rs
 
 ---
 
@@ -66,8 +66,8 @@ description: "Tasks for 024 In-scene menu overhaul"
 
 **Independent Test**: quickstart step 4.
 
-- [ ] T014 [US4] Status bar `TopBottomPanel::bottom` (≈22 pt): file name · triangles · parts — fps (ms and vertices/textures when Statistics is on); remove the corner readout, in apps/vitrine/src/panels.rs and apps/vitrine/src/main.rs
-- [ ] T015 [US4] Draw the mode pill centred at the bottom of the 3D view rect (not the window), just above the status bar, in apps/vitrine/src/navigation.rs and apps/vitrine/src/main.rs
+- [x] T014 [US4] Status bar `TopBottomPanel::bottom` (≈22 pt): file name · triangles · parts — fps (ms and vertices/textures when Statistics is on); remove the corner readout, in apps/vitrine/src/panels.rs and apps/vitrine/src/main.rs
+- [x] T015 [US4] Draw the mode pill centred at the bottom of the 3D view rect (not the window), just above the status bar, in apps/vitrine/src/navigation.rs and apps/vitrine/src/main.rs
 
 ---
 

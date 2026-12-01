@@ -1,7 +1,9 @@
-//! Look panel (owner's pick "A", 2026-11-30): presets first, then foldable groups of sliders.
+//! Detailed look values (lights, shadows, AO, environment) for the Properties panel (024); the
+//! presets and on/off switches live in the ribbon.
 
+use crate::panels::Tab;
 use eframe::egui::{self, RichText, Slider};
-use vitrine_render::{Display, Light, Lighting, Preset, Shadows};
+use vitrine_render::{Display, Light, Lighting, Shadows};
 use vitrine_theme::color;
 
 fn light_sliders(ui: &mut egui::Ui, name: &str, l: &mut Light) {
@@ -19,35 +21,32 @@ fn light_sliders(ui: &mut egui::Ui, name: &str, l: &mut Light) {
     );
 }
 
-pub fn ui(ui: &mut egui::Ui, l: &mut Lighting, display: &mut Display, wireframe: bool) {
-    ui.horizontal(|ui| {
-        ui.selectable_value(display, Display::Textured, "Textured");
-        ui.selectable_value(display, Display::VertexColors, "Colours only");
-        let is_wire = matches!(display, Display::Wireframe { .. });
-        let r = ui
-            .add_enabled(wireframe, egui::Button::selectable(is_wire, "Wireframe"))
-            .on_disabled_hover_text("This GPU can't draw wireframes");
-        if r.clicked() && !is_wire {
-            *display = Display::Wireframe { cull_back: true };
-        }
-    });
-    if let Display::Wireframe { cull_back } = display {
-        ui.checkbox(cull_back, "Hide back edges");
-    }
-    ui.separator();
-    ui.horizontal(|ui| {
-        for (p, label) in [
-            (Preset::Studio, "Studio"),
-            (Preset::Sky, "Sky"),
-            (Preset::Night, "Night"),
-            (Preset::Flat, "Flat"),
-        ] {
-            if ui.selectable_label(l.preset == p, label).clicked() {
-                *l = Lighting::preset(p);
+/// The active ribbon tab's detailed values, for the Properties panel.
+pub fn details(
+    ui: &mut egui::Ui,
+    tab: Tab,
+    l: &mut Lighting,
+    display: &mut Display,
+    stats: &mut bool,
+) {
+    match tab {
+        Tab::Lighting => lighting(ui, l),
+        Tab::Display => {
+            if let Display::Wireframe { cull_back } = display {
+                ui.checkbox(cull_back, "Hide back edges");
+            } else {
+                ui.label(
+                    RichText::new("No options for this display mode.").color(color("core.muted")),
+                );
             }
         }
-    });
-    ui.add_space(4.0);
+        Tab::View => {
+            ui.checkbox(stats, "Show statistics in the status bar");
+        }
+    }
+}
+
+fn lighting(ui: &mut egui::Ui, l: &mut Lighting) {
     egui::CollapsingHeader::new("Light")
         .default_open(true)
         .show(ui, |ui| {

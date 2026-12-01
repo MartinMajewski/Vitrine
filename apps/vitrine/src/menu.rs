@@ -12,26 +12,7 @@ use vitrine_render::{Display, Preset};
 
 const RECENT_MAX: usize = 10;
 
-/// What a menu item asks the app to do.
-#[derive(Clone, Debug, PartialEq)]
-pub enum Action {
-    Settings,
-    Open,
-    OpenRecent(PathBuf),
-    ClearRecent,
-    Save,
-    SaveAs,
-    Mode(Mode),
-    FrameModel,
-    HomeView,
-    Display(Display),
-    HideBackEdges,
-    Lighting(Preset),
-    ScenePanel,
-    LookPanel,
-    Statistics,
-    Shortcuts,
-}
+pub use crate::commands::Action;
 
 /// App state the menus mirror.
 pub struct State {
@@ -155,7 +136,7 @@ impl Bar {
             lighting.append(p).expect("lighting menu");
         }
         let scene_panel = check("panel.scene", "Scene Panel");
-        let look_panel = check("panel.look", "Look Panel");
+        let look_panel = check("panel.look", "Properties Panel");
         let stats = check("stats", "Statistics");
         let view = Submenu::new("View", true);
         for m in &modes {
@@ -318,7 +299,7 @@ fn fixed_action(id: &str) -> Option<Action> {
         "display.wireframe" => Action::Display(Display::Wireframe { cull_back: true }),
         "display.back" => Action::HideBackEdges,
         "panel.scene" => Action::ScenePanel,
-        "panel.look" => Action::LookPanel,
+        "panel.look" => Action::PropertiesPanel,
         "stats" => Action::Statistics,
         "shortcuts" => Action::Shortcuts,
         _ => return None,
