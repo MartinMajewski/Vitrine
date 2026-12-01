@@ -9,94 +9,188 @@ pub enum Action {
 }
 struct Zone {
     points: Vec<Pos2>,
+    /// Outward normal of the polygon: back faces are skipped, tests look along it.
+    normal: Vec3,
+    /// Direction the camera looks from when the zone is clicked.
     dir: Vec3,
-    label: Option<&'static str>,
-    depth: f32,
+    label: Label,
+}
+/// Face text and its up vector on the face.
+type Label = Option<(&'static str, Vec3)>;
+
+/// Half-extent of a face square; the rest of each face edge is bevel.
+const A: f32 = 0.62;
+const FACES: [(Vec3, Vec3, &str); 6] = [
+    (Vec3::X, Vec3::Z, "RIGHT"),
+    (Vec3::NEG_X, Vec3::Z, "LEFT"),
+    (Vec3::NEG_Y, Vec3::Z, "FRONT"),
+    (Vec3::Y, Vec3::Z, "BACK"),
+    (Vec3::Z, Vec3::Y, "TOP"),
+    (Vec3::NEG_Z, Vec3::NEG_Y, "BOTTOM"),
+];
+
+fn size() -> f32 {
+    number("space.8") + number("space.6") + number("space.4")
 }
 
+/// Top-right corner of the viewport.
 pub fn bounds(viewport: Rect) -> Rect {
-    let size = number("space.8") + number("space.6") + number("space.4");
     Rect::from_min_size(
         egui::pos2(
-            viewport.left() + number("space.4"),
-            viewport.bottom() - size - number("space.4"),
+            viewport.right() - size() - number("space.4"),
+            viewport.top() + number("space.4"),
         ),
-        egui::vec2(size, size),
+        egui::Vec2::splat(size()),
     )
 }
-fn project(p: Vec3, rotation: Quat, rect: Rect) -> (Pos2, f32) {
+
+/// Distance from the viewport top to just below the cube, for panels on the right.
+pub fn below() -> f32 {
+    size() + number("space.4") * 2.
+}
+
+fn project(p: Vec3, rotation: Quat, rect: Rect) -> Pos2 {
     let p = rotation.inverse() * p;
-    (
-        rect.center() + egui::vec2(p.x, -p.y) * rect.width() * 0.27,
-        p.z,
-    )
+    rect.center() + egui::vec2(p.x, -p.y) * rect.width() * 0.27
 }
-fn zones(rotation: Quat, rect: Rect) -> Vec<Zone> {
-    let mut result = Vec::new();
-    for (normal, u, v, label) in [
-        (Vec3::X, Vec3::Y, Vec3::Z, "Right"),
-        (-Vec3::X, Vec3::Y, Vec3::Z, "Left"),
-        (-Vec3::Y, Vec3::X, Vec3::Z, "Front"),
-        (Vec3::Y, Vec3::X, Vec3::Z, "Back"),
-        (Vec3::Z, Vec3::X, Vec3::Y, "Top"),
-        (-Vec3::Z, Vec3::X, Vec3::Y, "Bottom"),
-    ] {
-        if (rotation.inverse() * normal).z <= 1e-5 {
-            continue;
+
+/// Polygons of a cube with bevelled edges and one chamfer triangle per corner.
+fn polygons() -> Vec<(Vec<Vec3>, Vec3, Vec3, Label)> {
+    let mut out = Vec::new();
+    for (n, up, label) in FACES {
+        let right = up.cross(n);
+        let corner = |a: f32, b: f32| n + right * a * A + up * b * A;
+        out.push((
+            vec![
+                corner(-1., -1.),
+                corner(1., -1.),
+                corner(1., 1.),
+                corner(-1., 1.),
+            ],
+            n,
+            n,
+            Some((label, up)),
+        ));
+    }
+    let axes = [Vec3::X, Vec3::Y, Vec3::Z];
+    for i in 0..3 {
+        for j in i + 1..3 {
+            let k = axes[3 - i - j];
+            for si in [-1., 1.] {
+                for sj in [-1., 1.] {
+                    let (a, b) = (axes[i] * si, axes[j] * sj);
+                    out.push((
+                        vec![
+                            a + b * A - k * A,
+                            a + b * A + k * A,
+                            a * A + b + k * A,
+                            a * A + b - k * A,
+                        ],
+                        a + b,
+                        a + b,
+                        None,
+                    ));
+                }
+            }
         }
-        let a = 0.55;
-        let b = (1. + a) * 0.5;
-        let mut polygons = vec![(
-            vec![(-b, -b), (b, -b), (b, b), (-b, b)],
-            normal,
-            Some(label),
-        )];
-        for sign in [-1., 1.] {
-            polygons.push((
-                vec![(-b, sign * b), (b, sign * b), (a, sign), (-a, sign)],
-                normal + v * sign,
-                None,
-            ));
-            polygons.push((
-                vec![(sign * b, -b), (sign * b, b), (sign, a), (sign, -a)],
-                normal + u * sign,
-                None,
-            ));
-            for other in [-1., 1.] {
-                polygons.push((
-                    vec![(sign, other), (sign, other * a), (sign * a, other)],
-                    normal + u * sign + v * other,
+    }
+    for sx in [-1., 1.] {
+        for sy in [-1., 1.] {
+            for sz in [-1., 1.] {
+                let s = Vec3::new(sx, sy, sz);
+                out.push((
+                    vec![
+                        s * Vec3::new(1., A, A),
+                        s * Vec3::new(A, 1., A),
+                        s * Vec3::new(A, A, 1.),
+                    ],
+                    s,
+                    // 45° latitude, 45° longitude in this octant.
+                    s * Vec3::new(0.5, 0.5, std::f32::consts::FRAC_1_SQRT_2),
                     None,
                 ));
             }
         }
-        for (vertices, dir, label) in polygons {
-            let mut points: Vec<Pos2> = vertices
-                .iter()
-                .map(|&(a, b)| project(normal + u * a + v * b, rotation, rect).0)
-                .collect();
-            // egui fills convex polygons with clockwise screen-space winding.
-            let area: f32 = (0..points.len())
-                .map(|i| {
-                    let a = points[i];
-                    let b = points[(i + 1) % points.len()];
-                    a.x * b.y - b.x * a.y
-                })
-                .sum();
-            if area < 0. {
-                points.reverse();
-            }
-            result.push(Zone {
-                points,
-                dir,
-                label,
-                depth: project(normal, rotation, rect).1,
-            });
-        }
     }
-    result.sort_by(|a, b| a.depth.total_cmp(&b.depth));
+    out
+}
+
+fn zones(rotation: Quat, rect: Rect) -> Vec<Zone> {
+    let mut result = Vec::new();
+    for (vertices, normal, dir, label) in polygons() {
+        // A convex solid: the polygons facing the viewer never overlap.
+        if (rotation.inverse() * normal).z <= 1e-5 {
+            continue;
+        }
+        let mut points: Vec<Pos2> = vertices
+            .iter()
+            .map(|&p| project(p, rotation, rect))
+            .collect();
+        // egui fills convex polygons with clockwise screen-space winding.
+        let area: f32 = (0..points.len())
+            .map(|i| {
+                let a = points[i];
+                let b = points[(i + 1) % points.len()];
+                a.x * b.y - b.x * a.y
+            })
+            .sum();
+        if area < 0. {
+            points.reverse();
+        }
+        result.push(Zone {
+            points,
+            normal,
+            dir,
+            label,
+        });
+    }
     result
 }
+
+/// Text laid flat on the face with outward normal `n`, as a textured mesh.
+fn label_mesh(
+    painter: &egui::Painter,
+    text: &str,
+    n: Vec3,
+    up: Vec3,
+    rotation: Quat,
+    rect: Rect,
+    tint: egui::Color32,
+) -> egui::Mesh {
+    let font = FontId::proportional(number("typography.size.xs"));
+    let widest = FACES
+        .iter()
+        .map(|f| {
+            painter
+                .layout_no_wrap(f.2.into(), font.clone(), tint)
+                .size()
+                .x
+        })
+        .fold(1., f32::max);
+    let galley = painter.layout_no_wrap(text.into(), font, tint);
+    let [w, h] = painter.fonts(|f| f.font_image_size()).map(|x| x as f32);
+    // Cube units per text point: the widest label fills 85 % of the face square.
+    let k = 1.7 * A / widest;
+    let right = up.cross(n);
+    let middle = galley.size() * 0.5;
+    let mut mesh = egui::Mesh::default();
+    for row in &galley.rows {
+        let base = mesh.vertices.len() as u32;
+        mesh.indices
+            .extend(row.visuals.mesh.indices.iter().map(|i| i + base));
+        mesh.vertices
+            .extend(row.visuals.mesh.vertices.iter().map(|v| {
+                let g = row.pos + v.pos.to_vec2() - middle;
+                egui::epaint::Vertex {
+                    pos: project(n + right * g.x * k - up * g.y * k, rotation, rect),
+                    uv: egui::pos2(v.uv.x / w, v.uv.y / h),
+                    color: tint,
+                }
+            }));
+    }
+    mesh
+}
+
 fn contains(points: &[Pos2], p: Pos2) -> bool {
     let mut sign = 0.;
     for i in 0..points.len() {
@@ -128,6 +222,27 @@ fn direction_name(dir: Vec3) -> String {
     names.join(" · ")
 }
 
+/// X/Y/Z indicator in the viewport's bottom-left corner.
+pub fn axes(painter: &egui::Painter, viewport: Rect, rotation: Quat) {
+    let origin = viewport.left_bottom() + egui::vec2(1., -1.) * number("space.4") * 2.;
+    for (axis, name, token) in [
+        (Vec3::X, "X", "viewport.axis-x"),
+        (Vec3::Y, "Y", "viewport.axis-y"),
+        (Vec3::Z, "Z", "viewport.axis-z"),
+    ] {
+        let p = rotation.inverse() * axis;
+        let d = egui::vec2(p.x, -p.y) * number("space.4");
+        painter.arrow(origin, d, Stroke::new(1., color(token)));
+        painter.text(
+            origin + d,
+            Align2::CENTER_CENTER,
+            name,
+            FontId::proportional(number("typography.size.xs")),
+            color(token),
+        );
+    }
+}
+
 /// Pointer input in this rectangle is reserved by the caller before viewport input.
 pub fn show(ui: &mut egui::Ui, rect: Rect, rotation: Quat) -> Option<Action> {
     let response = ui.interact(
@@ -155,45 +270,18 @@ pub fn show(ui: &mut egui::Ui, rect: Rect, rotation: Quat) -> Option<Action> {
             }),
             Stroke::new(1., color("semantic.border")),
         ));
-        if let Some(label) = z.label
-            && Rect::from_points(&z.points).width()
-                >= label.len() as f32 * number("typography.size.xs") * 0.5
-            && Rect::from_points(&z.points).height() >= number("typography.size.xs")
+        if let Some((text, up)) = z.label
+            && (rotation.inverse() * z.normal).z > 0.25
         {
-            let center = z
-                .points
-                .iter()
-                .fold(egui::Vec2::ZERO, |a, p| a + p.to_vec2())
-                / z.points.len() as f32;
-            painter.text(
-                center.to_pos2(),
-                Align2::CENTER_CENTER,
-                label,
-                FontId::proportional(number("typography.size.xs")),
-                color(if hit == Some(index) {
-                    "core.bg"
-                } else {
-                    "core.text"
-                }),
-            );
+            let tint = color(if hit == Some(index) {
+                "core.bg"
+            } else {
+                "core.text"
+            });
+            painter.add(label_mesh(
+                &painter, text, z.normal, up, rotation, rect, tint,
+            ));
         }
-    }
-    let origin = rect.left_bottom() + egui::vec2(number("space.4"), -number("space.4"));
-    for (axis, name, token) in [
-        (Vec3::X, "X", "viewport.axis-x"),
-        (Vec3::Y, "Y", "viewport.axis-y"),
-        (Vec3::Z, "Z", "viewport.axis-z"),
-    ] {
-        let p = rotation.inverse() * axis;
-        let d = egui::vec2(p.x, -p.y) * number("space.4");
-        painter.arrow(origin, d, Stroke::new(1., color(token)));
-        painter.text(
-            origin + d,
-            Align2::CENTER_CENTER,
-            name,
-            FontId::proportional(number("typography.size.xs")),
-            color(token),
-        );
     }
     painter.text(
         home.center(),
@@ -287,7 +375,7 @@ mod tests {
                         .rev()
                         .find(|zone| contains(&zone.points, rect.center()))
                         .unwrap();
-                    assert_eq!(hit.dir, dir);
+                    assert_eq!(hit.normal, dir);
                 }
             }
         }
@@ -299,7 +387,7 @@ mod tests {
         let rect = Rect::from_min_size(Pos2::ZERO, egui::Vec2::splat(112.));
         let zones = zones(camera.orientation, rect);
         for dir in [Vec3::Z, Vec3::new(1., -1., 0.), Vec3::new(1., -1., 1.)] {
-            let zone = zones.iter().find(|z| z.dir == dir).unwrap();
+            let zone = zones.iter().find(|z| z.normal == dir).unwrap();
             let center = (zone
                 .points
                 .iter()
@@ -312,10 +400,29 @@ mod tests {
                     .rev()
                     .find(|z| contains(&z.points, center))
                     .unwrap()
-                    .dir,
+                    .normal,
                 dir
             );
         }
         assert!(!zones.iter().any(|z| contains(&z.points, Pos2::ZERO)));
+    }
+    #[test]
+    fn corners_are_one_chamfer_looking_from_45_45() {
+        let corners: Vec<_> = polygons().into_iter().filter(|p| p.0.len() == 3).collect();
+        assert_eq!(corners.len(), 8);
+        let (_, normal, dir, _) = corners
+            .iter()
+            .find(|c| c.1 == Vec3::new(1., -1., 1.))
+            .unwrap();
+        assert!((dir.length() - 1.).abs() < 1e-6);
+        assert!((dir.z.asin().to_degrees() - 45.).abs() < 1e-3);
+        assert!((dir.y.atan2(dir.x).to_degrees() + 45.).abs() < 1e-3);
+        // Looking from there, the corner is what sits in the middle of the cube.
+        let mut camera = vitrine_render::OrbitCamera::default();
+        camera.look_along(*dir);
+        let rect = Rect::from_min_size(Pos2::ZERO, egui::Vec2::splat(112.));
+        let zones = zones(camera.orientation, rect);
+        let hit = zones.iter().find(|z| contains(&z.points, rect.center()));
+        assert_eq!(hit.unwrap().normal, *normal);
     }
 }

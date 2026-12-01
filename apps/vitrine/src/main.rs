@@ -498,6 +498,9 @@ impl App {
             .add(eframe::egui_wgpu::Callback::new_paint_callback(
                 rect, callback,
             ));
+        if cube_visible {
+            view_cube::axes(ui.painter(), rect, self.nav.orbit.orientation);
+        }
         if cube_visible
             && let Some(action) = view_cube::show(ui, cube_rect, self.nav.orbit.orientation)
         {
@@ -554,7 +557,7 @@ impl App {
             });
         egui::Window::new(eyebrow("Look"))
             .open(&mut self.panels[1])
-            .anchor(Align2::RIGHT_TOP, [-12.0, 12.0])
+            .anchor(Align2::RIGHT_TOP, [-12.0, view_cube::below()])
             .default_width(260.0)
             .resizable(false)
             .show(ctx, |ui| {
