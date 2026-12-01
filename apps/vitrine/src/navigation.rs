@@ -201,6 +201,30 @@ impl Navigation {
         self.locked = None;
     }
 
+    /// What the camera turns around this frame. Turntable: always the model centre (and the
+    /// target follows it); Orbit: the locked part, else the last pivot.
+    fn frame_pivot(&mut self) -> Vec3 {
+        if self.mode == Mode::Turntable {
+            self.orbit.target = self.focus().0;
+            self.orbit.target
+        } else {
+            self.locked
+                .map_or(self.pivot, |c| c + self.world.model_offset())
+        }
+    }
+
+    /// Only Orbit pans; Turntable only turns.
+    fn pans(&self) -> bool {
+        self.mode == Mode::Orbit
+    }
+
+    /// The locked part's centre as drawn (with the fall offset), for the crosshair.
+    pub fn locked_point(&self) -> Option<Vec3> {
+        (self.mode == Mode::Orbit)
+            .then_some(self.locked?)
+            .map(|c| c + self.world.model_offset())
+    }
+
     /// Where the camera is going: the flight's goal, or where it is.
     pub fn goal(&self) -> &OrbitCamera {
         self.fly.as_ref().map_or(&self.orbit, |f| &f.1)
@@ -232,6 +256,9 @@ impl Navigation {
     }
 
     pub fn set_mode(&mut self, mode: Mode, ctx: &egui::Context) {
+        if mode != self.mode {
+            self.locked = None;
+        }
         if mode == Mode::Game {
             self.enter_game();
         }
@@ -352,14 +379,7 @@ impl Navigation {
                 }
                 rotate += glam::vec2(self.pad.right.x, -self.pad.right.y) * 360.0 * dt;
                 let old_orientation = self.orbit.orientation;
-                let pivot = if self.mode == Mode::Turntable {
-                    // Turntable only turns, about the model centre.
-                    self.orbit.target = self.focus().0;
-                    self.orbit.target
-                } else {
-                    self.locked
-                        .map_or(self.pivot, |c| c + self.world.model_offset())
-                };
+                let pivot = self.frame_pivot();
                 if self.mode == Mode::Orbit {
                     self.orbit.trackball(rotate);
                     self.orbit.orientation = space_mouse::orbit_turn(
@@ -389,7 +409,7 @@ impl Navigation {
                 self.pivot = pivot;
                 let before_pan = self.orbit.target;
                 self.orbit.dolly(motion.forward);
-                if self.mode == Mode::Orbit {
+                if self.pans() {
                     self.orbit.slide(motion.slide);
                     if response.dragged_by(egui::PointerButton::Secondary)
                         || response.dragged_by(egui::PointerButton::Middle)
@@ -648,6 +668,46 @@ mod focus_tests {
     use super::*;
     use vitrine_scene::{Mesh, Node};
     #[test]
+    fn turntable_turns_about_the_model_centre_and_never_pans() {
+        let scene = Scene {
+            name: String::new(),
+            unit_meters: 0.001,
+            roots: vec![0],
+            nodes: vec![Node {
+                name: String::new(),
+                transform: Mat4::IDENTITY,
+                meshes: vec![0, 1],
+                children: vec![],
+            }],
+            meshes: vec![
+                Mesh {
+                    positions: vec![0., 0., 0., 10., 10., 10.],
+                    ..Default::default()
+                },
+                Mesh {
+                    positions: vec![90., 90., 0., 100., 100., 10.],
+                    ..Default::default()
+                },
+            ],
+            materials: vec![],
+            textures: vec![],
+        };
+        let mut nav = Navigation::new();
+        nav.set_scene(&scene);
+        nav.focus_part(&scene, (0, 0));
+        assert!(nav.pans());
+        let part = nav.frame_pivot();
+        assert!(part.abs_diff_eq(Vec3::new(5., 5., 5.) + nav.world.model_offset(), 1e-4));
+        nav.mode = Mode::Turntable;
+        assert!(!nav.pans());
+        let centre = nav.focus().0;
+        assert!(
+            nav.frame_pivot().abs_diff_eq(centre, 1e-4),
+            "lock ignored in Turntable"
+        );
+        assert_eq!(nav.orbit.target, centre);
+    }
+    #[test]
     fn flights_glide_and_end_on_the_goal() {
         let mut nav = Navigation::new();
         let start = nav.orbit.clone();
@@ -710,6 +770,14 @@ mod focus_tests {
         assert_eq!(nav.locked, None);
         nav.focus_part(&scene, (0, 0));
         nav.set_scene(&scene);
+        assert_eq!(nav.locked, None);
+        // The crosshair follows the lock; a mode switch unlocks.
+        nav.focus_part(&scene, (0, 0));
+        assert!(nav.locked_point().unwrap().abs_diff_eq(center, 1e-4));
+        let ctx = egui::Context::default();
+        nav.set_mode(Mode::Turntable, &ctx);
+        assert_eq!(nav.locked_point(), None);
+        nav.set_mode(Mode::Orbit, &ctx);
         assert_eq!(nav.locked, None);
     }
 }

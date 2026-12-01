@@ -54,23 +54,25 @@ pub fn bar(painter: &Painter, viewport: Rect, mm_per_point: f32) {
     );
 }
 
+/// Screen position of a world point, or None when it is behind the camera.
+pub fn to_screen(view_proj: Mat4, rect: Rect, p: Vec3) -> Option<Pos2> {
+    let c = view_proj * p.extend(1.);
+    (c.w > 1e-3).then(|| {
+        let n = c.truncate() / c.w;
+        egui::pos2(
+            rect.left() + (n.x + 1.) * 0.5 * rect.width(),
+            rect.top() + (1. - n.y) * 0.5 * rect.height(),
+        )
+    })
+}
+
 /// Labels at the first ten major grid lines along +X and +Y.
 pub fn axis_labels(painter: &Painter, rect: Rect, view_proj: Mat4) {
     let font = FontId::proportional(number("typography.size.xs"));
-    let to_screen = |p: Vec3| -> Option<Pos2> {
-        let c = view_proj * p.extend(1.);
-        (c.w > 1e-3).then(|| {
-            let n = c.truncate() / c.w;
-            egui::pos2(
-                rect.left() + (n.x + 1.) * 0.5 * rect.width(),
-                rect.top() + (1. - n.y) * 0.5 * rect.height(),
-            )
-        })
-    };
     for (axis, token) in [(Vec3::X, "viewport.axis-x"), (Vec3::Y, "viewport.axis-y")] {
         let mut last: Option<Rect> = None;
         for i in 1..=10 {
-            let Some(at) = to_screen(axis * MAJOR_MM * i as f32) else {
+            let Some(at) = to_screen(view_proj, rect, axis * MAJOR_MM * i as f32) else {
                 continue;
             };
             if !rect.contains(at) {
@@ -104,6 +106,16 @@ mod tests {
         assert_eq!(nice_length(1.9), 1.);
         assert!((nice_length(0.7) - 0.5).abs() < 1e-6);
         assert_eq!(nice_length(5000.), 5000.);
+    }
+    #[test]
+    fn projects_the_view_centre_and_hides_points_behind() {
+        let cam = vitrine_render::OrbitCamera::default();
+        let rect = Rect::from_min_size(Pos2::ZERO, egui::vec2(800., 500.));
+        let vp = cam.proj(1.6) * cam.view();
+        let centre = to_screen(vp, rect, cam.target).unwrap();
+        assert!((centre - rect.center()).length() < 0.5);
+        let behind = cam.eye() + (cam.eye() - cam.target);
+        assert!(to_screen(vp, rect, behind).is_none());
     }
     #[test]
     fn readable_units() {

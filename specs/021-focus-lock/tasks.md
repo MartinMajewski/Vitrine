@@ -35,9 +35,9 @@ None.
 - [x] T002 [US1] `select_part(key)` records the selection and unlocks on change without moving the camera, in apps/vitrine/src/navigation.rs
 - [x] T003 [US1] `focus_part(scene, key)` frames the part's bounds (`part_bounds`) and sets the lock, in apps/vitrine/src/navigation.rs
 - [x] T004 [US1] On a primary double-click in Orbit, call `focus_part` with the picked part and request a repaint, in apps/vitrine/src/main.rs
-- [ ] T009 [US1] Move the world-to-screen projection out of `axis_labels` into `pub fn to_screen(view_proj: Mat4, rect: Rect, p: Vec3) -> Option<Pos2>` (None behind the camera) and use it there, in apps/vitrine/src/scale.rs
-- [ ] T010 [US1] Add `Navigation::locked_point() -> Option<Vec3>` (lock + fall offset; None unless mode is Orbit) and extend `single_click_selects_double_click_locks` to assert it is Some after `focus_part` and None after each unlock; test `to_screen` maps the view centre to the rect centre and returns None behind the camera, in apps/vitrine/src/navigation.rs and apps/vitrine/src/scale.rs
-- [ ] T011 [US1] Draw the crosshair (two lines and a ring, colour token `viewport.selection`, arm length `space.3`) at `to_screen(locked_point())` after the 3D view, in apps/vitrine/src/main.rs
+- [x] T009 [US1] Move the world-to-screen projection out of `axis_labels` into `pub fn to_screen(view_proj: Mat4, rect: Rect, p: Vec3) -> Option<Pos2>` (None behind the camera) and use it there, in apps/vitrine/src/scale.rs
+- [x] T010 [US1] Add `Navigation::locked_point() -> Option<Vec3>` (lock + fall offset; None unless mode is Orbit) and extend `single_click_selects_double_click_locks` to assert it is Some after `focus_part` and None after each unlock; test `to_screen` maps the view centre to the rect centre and returns None behind the camera, in apps/vitrine/src/navigation.rs and apps/vitrine/src/scale.rs
+- [x] T011 [US1] Draw the crosshair (two lines and a ring, colour token `viewport.selection`, arm length `space.3`) at `to_screen(locked_point())` after the 3D view, in apps/vitrine/src/main.rs
 
 ---
 
@@ -47,7 +47,7 @@ None.
 
 - [x] T005 [US2] Unlock when the target moved by any pan (mouse, gamepad, 3D mouse), then retarget to the ground point, in apps/vitrine/src/navigation.rs
 - [x] T006 [US2] `frame_model` and Home unlock; the test covers deselect, other part, Home and a new model, in apps/vitrine/src/navigation.rs
-- [ ] T014 [US2] `set_mode` ends the lock on any mode change (analysis C1, clarified); extend the unlock test, in apps/vitrine/src/navigation.rs
+- [x] T014 [US2] `set_mode` ends the lock on any mode change (analysis C1, clarified); extend the unlock test, in apps/vitrine/src/navigation.rs
 
 ---
 
@@ -56,7 +56,7 @@ None.
 **Independent Test**: quickstart step 5.
 
 - [x] T007 [US3] In Turntable: target = model centre each frame; slide, mouse pan and gamepad pan skipped; elevation stays within ±89° (`set_yaw_pitch` clamp), in apps/vitrine/src/navigation.rs
-- [ ] T012 [US3] Move the per-mode pivot choice into `fn frame_pivot(&mut self) -> Vec3` (Turntable: model centre, also with a lock; Orbit: lock, else last pivot) and `fn pans(&self) -> bool` (Orbit only); unit-test both, in apps/vitrine/src/navigation.rs
+- [x] T012 [US3] Move the per-mode pivot choice into `fn frame_pivot(&mut self) -> Vec3` (Turntable: model centre, also with a lock; Orbit: lock, else last pivot) and `fn pans(&self) -> bool` (Orbit only); unit-test both, in apps/vitrine/src/navigation.rs
 
 ---
 

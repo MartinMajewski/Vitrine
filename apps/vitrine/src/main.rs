@@ -513,6 +513,18 @@ impl App {
             .add(eframe::egui_wgpu::Callback::new_paint_callback(
                 rect, callback,
             ));
+        if let Some(c) = self
+            .nav
+            .locked_point()
+            .and_then(|p| scale::to_screen(v.proj * v.view, rect, p))
+        {
+            let arm = vitrine_theme::number("space.3");
+            let stroke = egui::Stroke::new(1.5, color("viewport.selection"));
+            let painter = ui.painter().with_clip_rect(rect);
+            painter.circle_stroke(c, arm * 0.6, stroke);
+            painter.line_segment([c - egui::vec2(arm, 0.), c + egui::vec2(arm, 0.)], stroke);
+            painter.line_segment([c - egui::vec2(0., arm), c + egui::vec2(0., arm)], stroke);
+        }
         if cube_visible {
             view_cube::axes(ui.painter(), rect, self.nav.orbit.orientation);
             let o = &self.nav.orbit;
