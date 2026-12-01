@@ -6,8 +6,6 @@ pub const LAYOUT_KEY: &str = "layout.v1";
 pub const LEFT_WIDTH: f32 = 260.0;
 pub const RIGHT_WIDTH: f32 = 280.0;
 pub const COLLAPSED_WIDTH: f32 = 28.0;
-/// Before 024: [Scene, Look] window visibility.
-const OLD_PANELS_KEY: &str = "panels.v1";
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Tab {
@@ -30,27 +28,24 @@ impl Default for Layout {
     fn default() -> Self {
         Self {
             ribbon: true,
-            left: true,
-            right: true,
+            left: false,
+            right: false,
             tab: Tab::default(),
         }
     }
 }
 
 impl Layout {
-    /// The saved layout, or the old Scene/Look window visibility for the side panels.
+    /// The saved ribbon state and tab; the side panels always start collapsed (owner, 2026-12-02).
     pub fn load(storage: Option<&dyn eframe::Storage>) -> Self {
-        let Some(st) = storage else {
-            return Self::default();
-        };
-        eframe::get_value(st, LAYOUT_KEY).unwrap_or_else(|| {
-            let [left, right] = eframe::get_value(st, OLD_PANELS_KEY).unwrap_or([true; 2]);
-            Self {
-                left,
-                right,
-                ..Self::default()
-            }
-        })
+        let saved: Self = storage
+            .and_then(|st| eframe::get_value(st, LAYOUT_KEY))
+            .unwrap_or_default();
+        Self {
+            left: false,
+            right: false,
+            ..saved
+        }
     }
 }
 
@@ -135,7 +130,11 @@ mod tests {
 
     #[test]
     fn the_3d_view_keeps_room_at_the_minimum_window_size() {
-        let open = Layout::default();
+        let open = Layout {
+            left: true,
+            right: true,
+            ..Layout::default()
+        };
         let (view, panels) = view_rect(egui::vec2(800., 500.), open);
         assert!(
             view.width() >= 200. && view.height() >= 150.,
@@ -167,19 +166,19 @@ mod tests {
     }
 
     #[test]
-    fn layout_round_trips_and_falls_back_to_the_old_panels() {
+    fn ribbon_state_is_restored_and_side_panels_start_collapsed() {
         assert_eq!(Layout::load(None), Layout::default());
+        assert!(!Layout::default().left && !Layout::default().right);
         let mut st = Mem::default();
-        eframe::set_value(&mut st, OLD_PANELS_KEY, &[false, true]);
-        let old = Layout::load(Some(&st));
-        assert_eq!((old.left, old.right, old.ribbon), (false, true, true));
         let saved = Layout {
             ribbon: false,
             left: true,
-            right: false,
+            right: true,
             tab: Tab::View,
         };
         eframe::set_value(&mut st, LAYOUT_KEY, &saved);
-        assert_eq!(Layout::load(Some(&st)), saved);
+        let loaded = Layout::load(Some(&st));
+        assert_eq!((loaded.ribbon, loaded.tab), (false, Tab::View));
+        assert_eq!((loaded.left, loaded.right), (false, false));
     }
 }

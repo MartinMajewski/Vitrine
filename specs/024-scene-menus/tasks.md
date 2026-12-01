@@ -80,9 +80,9 @@ description: "Tasks for 024 In-scene menu overhaul"
 
 ## Phase 8: Owner's change after approval (2026-12-02)
 
-- [ ] T020 Side panels start collapsed at every launch (ribbon state and tab still restored); update the layout test, in apps/vitrine/src/panels.rs
-- [ ] T021 Collapsed bars show "Scene tree" / "Properties" vertically under the caret; the whole bar expands on click, in apps/vitrine/src/main.rs
-- [ ] T022 fmt, clippy, tests; bundle; screenshot
+- [x] T020 Side panels start collapsed at every launch (ribbon state and tab still restored); update the layout test, in apps/vitrine/src/panels.rs
+- [x] T021 Collapsed bars show "Scene tree" / "Properties" vertically under the caret; the whole bar expands on click, in apps/vitrine/src/main.rs
+- [x] T022 fmt, clippy, tests; bundle; screenshot
 
 ## Dependencies & Execution Order
 
