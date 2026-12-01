@@ -215,6 +215,16 @@ impl Scene {
         out
     }
 
+    /// Turns the whole model so its own `up` axis points along +Z (rotates every root node).
+    pub fn reorient(&mut self, up: Vec3) {
+        let turn = Mat4::from_quat(glam::Quat::from_rotation_arc(up.normalize(), Vec3::Z));
+        for &r in &self.roots {
+            if let Some(node) = self.nodes.get_mut(r as usize) {
+                node.transform = turn * node.transform;
+            }
+        }
+    }
+
     pub fn triangle_count(&self) -> usize {
         self.placed().iter().map(|p| p.mesh.triangle_count()).sum()
     }
@@ -275,6 +285,26 @@ mod tests {
         let mut s = tri_scene(0.0);
         s.unit_meters = f32::NAN;
         assert!(s.validate().is_err());
+    }
+
+    #[test]
+    fn reorient_stands_the_model_up() {
+        let mut s = tri_scene(0.001);
+        // The triangle's corner (0, 1, 0) mm lies on the file's +Y.
+        s.reorient(Vec3::Y);
+        let p = s.placed()[0].world.transform_point3(Vec3::Y);
+        assert!(p.abs_diff_eq(Vec3::Z, 1e-5), "+Y now points up: {p}");
+        assert_eq!(s.triangle_count(), 1);
+        assert!(s.validate().is_ok());
+        let mut down = tri_scene(0.001);
+        down.reorient(-Vec3::Z);
+        assert!(
+            down.placed()[0]
+                .world
+                .transform_point3(-Vec3::Z)
+                .abs_diff_eq(Vec3::Z, 1e-5),
+            "−Z flips over"
+        );
     }
 
     #[test]
