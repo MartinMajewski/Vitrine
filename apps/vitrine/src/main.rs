@@ -440,10 +440,7 @@ impl App {
                     .latest_pos()
                     .is_some_and(|p| cube_rect.contains(p))
             });
-        self.nav.select_part(
-            self.scene.as_ref().map(|(s, _, _)| s),
-            self.tree.parts.selected,
-        );
+        self.nav.select_part(self.tree.parts.selected);
         let mut response = ui.interact(rect, Id::unique("viewport"), Sense::click_and_drag());
         if over_cube {
             response = ui.interact(
@@ -469,8 +466,15 @@ impl App {
                 1.0 - (p.y - rect.top()) / rect.height() * 2.0,
             );
             let (near, dir) = selection::ray(v.proj * v.view * v.model, ndc);
-            self.tree
-                .pick(selection::pick(scene, near, dir, &self.tree.parts));
+            let key = selection::pick(scene, near, dir, &self.tree.parts);
+            self.tree.pick(key);
+            if let Some(key) = key
+                && response.double_clicked()
+                && self.nav.mode == navigation::Mode::Orbit
+            {
+                self.nav.focus_part(scene, key);
+                ui.ctx().request_repaint();
+            }
         }
         if self.tree.parts.selected.is_some() {
             response.context_menu(|ui| {

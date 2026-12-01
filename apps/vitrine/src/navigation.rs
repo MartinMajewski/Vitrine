@@ -48,7 +48,8 @@ pub struct Navigation {
     bounds: Option<(Vec3, Vec3)>,
     pivot: Vec3,
     selected: Option<vitrine_scene::PartKey>,
-    selected_center: Option<Vec3>,
+    /// Centre of the part the camera is locked on (double click), before the fall offset.
+    locked: Option<Vec3>,
     /// Model triangles for game-mode collision; handed to physics on first entry.
     collision: Option<(Vec<Vec3>, Vec<[u32; 3]>)>,
     error: Option<String>,
@@ -70,7 +71,7 @@ impl Navigation {
             bounds: None,
             pivot: Vec3::ZERO,
             selected: None,
-            selected_center: None,
+            locked: None,
             collision: None,
             error: None,
         }
@@ -87,7 +88,7 @@ impl Navigation {
 
     pub fn set_scene(&mut self, scene: &Scene) {
         self.selected = None;
-        self.selected_center = None;
+        self.locked = None;
         self.bounds = scene.bounds();
         let mut vertices = Vec::new();
         let mut triangles = Vec::new();
@@ -131,15 +132,24 @@ impl Navigation {
         }
     }
 
-    pub fn select_part(&mut self, scene: Option<&Scene>, key: Option<vitrine_scene::PartKey>) {
-        if self.selected == key {
+    /// Selecting never moves the camera; a different selection ends a focus lock.
+    pub fn select_part(&mut self, key: Option<vitrine_scene::PartKey>) {
+        if self.selected != key {
+            self.selected = key;
+            self.locked = None;
+        }
+    }
+
+    /// Frames the part and locks the orbit pivot on its centre (double click).
+    pub fn focus_part(&mut self, scene: &Scene, key: vitrine_scene::PartKey) {
+        let Some((lo, hi)) = part_bounds(scene, key) else {
             return;
-        }
-        if let Some(center) = self.selected_center {
-            self.pivot = center + self.world.model_offset();
-        }
-        self.selected = key;
-        self.selected_center = scene.and_then(|s| part_center(s, key?));
+        };
+        let lift = self.world.model_offset();
+        self.orbit.frame(lo + lift, hi + lift);
+        self.pivot = self.orbit.target;
+        self.selected = Some(key);
+        self.locked = Some((lo + hi) * 0.5);
     }
 
     pub fn cube_action(&mut self, action: crate::view_cube::Action) {
@@ -153,6 +163,7 @@ impl Navigation {
                     ..Default::default()
                 };
                 self.pivot = Vec3::ZERO;
+                self.locked = None;
             }
         }
     }
@@ -182,6 +193,7 @@ impl Navigation {
             self.orbit.frame(lo + lift, hi + lift);
             self.pivot = self.orbit.target;
         }
+        self.locked = None;
     }
 
     pub fn set_mode(&mut self, mode: Mode, ctx: &egui::Context) {
@@ -286,9 +298,14 @@ impl Navigation {
                 }
                 rotate += glam::vec2(self.pad.right.x, -self.pad.right.y) * 360.0 * dt;
                 let old_orientation = self.orbit.orientation;
-                let pivot = self
-                    .selected_center
-                    .map_or(self.pivot, |c| c + self.world.model_offset());
+                let pivot = if self.mode == Mode::Turntable {
+                    // Turntable only turns, about the model centre.
+                    self.orbit.target = self.focus().0;
+                    self.orbit.target
+                } else {
+                    self.locked
+                        .map_or(self.pivot, |c| c + self.world.model_offset())
+                };
                 if self.mode == Mode::Orbit {
                     self.orbit.trackball(rotate);
                     self.orbit.orientation = space_mouse::orbit_turn(
@@ -317,22 +334,24 @@ impl Navigation {
                 self.orbit.orbit_about(pivot, turn);
                 self.pivot = pivot;
                 let before_pan = self.orbit.target;
-                self.orbit.slide(motion.slide);
                 self.orbit.dolly(motion.forward);
-                if response.dragged_by(egui::PointerButton::Secondary)
-                    || response.dragged_by(egui::PointerButton::Middle)
-                {
-                    self.orbit.pan(glam::vec2(d.x, d.y), rect.height());
+                if self.mode == Mode::Orbit {
+                    self.orbit.slide(motion.slide);
+                    if response.dragged_by(egui::PointerButton::Secondary)
+                        || response.dragged_by(egui::PointerButton::Middle)
+                    {
+                        self.orbit.pan(glam::vec2(d.x, d.y), rect.height());
+                    }
+                    self.orbit.pan(
+                        glam::vec2(-self.pad.left.x, self.pad.left.y) * 600.0 * dt,
+                        rect.height(),
+                    );
                 }
-                self.orbit.pan(
-                    glam::vec2(-self.pad.left.x, self.pad.left.y) * 600.0 * dt,
-                    rect.height(),
-                );
-                if self.selected_center.is_none()
-                    && self.orbit.target != before_pan
-                    && self.orbit.retarget_ground()
-                {
-                    self.pivot = self.orbit.target;
+                if self.orbit.target != before_pan {
+                    self.locked = None;
+                    if self.orbit.retarget_ground() {
+                        self.pivot = self.orbit.target;
+                    }
                 }
                 let mut zoom = self.pad.zoom * 900.0 * dt;
                 if response.hovered() {
@@ -553,7 +572,7 @@ impl Navigation {
 }
 
 /// Bounds of actual placed vertices, before the dynamic physics offset.
-fn part_center(scene: &Scene, key: vitrine_scene::PartKey) -> Option<Vec3> {
+fn part_bounds(scene: &Scene, key: vitrine_scene::PartKey) -> Option<(Vec3, Vec3)> {
     let placed = scene.placed();
     let part = placed.iter().find(|p| p.key == key)?;
     let mut lo = Vec3::splat(f32::INFINITY);
@@ -563,7 +582,7 @@ fn part_center(scene: &Scene, key: vitrine_scene::PartKey) -> Option<Vec3> {
         lo = lo.min(p);
         hi = hi.max(p);
     }
-    (lo.is_finite() && hi.is_finite()).then_some((lo + hi) * 0.5)
+    (lo.is_finite() && hi.is_finite()).then_some((lo, hi))
 }
 
 #[cfg(test)]
@@ -571,7 +590,7 @@ mod focus_tests {
     use super::*;
     use vitrine_scene::{Mesh, Node};
     #[test]
-    fn selected_bounds_use_placement_and_selection_never_moves_camera() {
+    fn single_click_selects_double_click_locks() {
         let scene = Scene {
             name: String::new(),
             unit_meters: 0.001,
@@ -589,24 +608,37 @@ mod focus_tests {
             materials: vec![],
             textures: vec![],
         };
-        assert_eq!(part_center(&scene, (0, 0)), Some(Vec3::new(14., 34., 56.)));
-        assert_eq!(part_center(&scene, (1, 0)), None);
-        let mut nav = Navigation::new();
-        let eye = nav.orbit.eye();
-        nav.select_part(Some(&scene), Some((0, 0)));
-        assert_eq!(nav.orbit.eye(), eye);
-        nav.select_part(Some(&scene), None);
         assert_eq!(
-            nav.pivot,
-            Vec3::new(14., 34., 56.) + nav.world.model_offset()
+            part_bounds(&scene, (0, 0)),
+            Some((Vec3::new(12., 30., 50.), Vec3::new(16., 38., 62.)))
         );
+        assert_eq!(part_bounds(&scene, (1, 0)), None);
+        let center = Vec3::new(14., 34., 56.) + Navigation::new().world.model_offset();
+        let mut nav = Navigation::new();
+        // A single click selects only.
+        let (eye, pivot) = (nav.orbit.eye(), nav.pivot);
+        nav.select_part(Some((0, 0)));
+        assert_eq!((nav.orbit.eye(), nav.pivot, nav.locked), (eye, pivot, None));
+        // A double click frames and locks; the same selection keeps the lock.
+        nav.focus_part(&scene, (0, 0));
+        assert!(nav.orbit.target.abs_diff_eq(center, 1e-4));
+        nav.select_part(Some((0, 0)));
+        assert!(nav.locked.is_some());
+        // Deselecting, another part, Home and a new model unlock.
+        nav.select_part(None);
+        assert_eq!(nav.locked, None);
+        nav.focus_part(&scene, (0, 0));
+        nav.select_part(Some((1, 0)));
+        assert_eq!(nav.locked, None);
+        nav.focus_part(&scene, (0, 0));
         let distance = nav.orbit.distance;
         nav.cube_action(crate::view_cube::Action::Home);
         assert_eq!(nav.orbit.target, Vec3::ZERO);
         assert_eq!(nav.orbit.distance, distance);
         assert!(!nav.spin);
-        nav.select_part(Some(&scene), Some((0, 0)));
+        assert_eq!(nav.locked, None);
+        nav.focus_part(&scene, (0, 0));
         nav.set_scene(&scene);
-        assert_eq!(nav.selected_center, None);
+        assert_eq!(nav.locked, None);
     }
 }
