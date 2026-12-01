@@ -14,6 +14,7 @@
 
 - Q: When a corner is clicked, should the camera look at the world origin or at its current orbit point? → A: The current orbit point, like face and edge clicks ("looking at the origin" in the request meant the view's centre).
 - Q: Where should the Look panel go so it doesn't overlap the cube? → A: Right edge, directly below the cube (chosen from four previews).
+- Q: How should the face labels be written? → A: All caps (FRONT, BACK, LEFT, RIGHT, TOP, BOTTOM), chosen from three previews.
 
 ## User Scenarios & Testing *(mandatory)*
 
@@ -73,7 +74,7 @@ The cube sits in the top-right corner of the viewport. The X/Y/Z axis indicator 
 - **FR-001**: The cube MUST show 6 square faces, 12 edge bevels and 8 single-triangle corner chamfers, drawn as one solid; parts turned away from the viewer MUST NOT be drawn or clickable.
 - **FR-002**: Clicking a corner MUST place the camera at 45° elevation and 45° azimuth within that corner's octant, keeping the current orbit point as the look-at point.
 - **FR-003**: Clicking a face or an edge bevel MUST keep today's behaviour (axis view; 45° between the two faces).
-- **FR-004**: Face labels MUST lie on their faces, read upright from the usual view, and be hidden when their face is nearly edge-on.
+- **FR-004**: Face labels MUST be written in capitals (FRONT, BACK, LEFT, RIGHT, TOP, BOTTOM), MUST lie on their faces, read upright from the usual view, and be hidden when their face is nearly edge-on.
 - **FR-005**: The cube MUST sit in the viewport's top-right corner; the axis indicator MUST stay in the bottom-left corner.
 - **FR-006**: The Look panel MUST sit on the right edge directly below the cube and MUST NOT overlap it.
 
