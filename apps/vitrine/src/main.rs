@@ -15,6 +15,7 @@ mod menu;
 mod navigation;
 #[cfg(target_os = "macos")]
 mod open_documents;
+mod scale;
 mod scene_tree;
 mod selection;
 mod settings;
@@ -504,6 +505,10 @@ impl App {
             ));
         if cube_visible {
             view_cube::axes(ui.painter(), rect, self.nav.orbit.orientation);
+            let o = &self.nav.orbit;
+            let mm_per_point = 2.0 * o.distance * (o.fov_y * 0.5).tan() / rect.height().max(1.0);
+            scale::bar(ui.painter(), rect, mm_per_point);
+            scale::axis_labels(&ui.painter().with_clip_rect(rect), rect, v.proj * v.view);
         }
         if cube_visible
             && let Some(action) = view_cube::show(ui, cube_rect, self.nav.orbit.orientation)
