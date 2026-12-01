@@ -18,6 +18,8 @@
 - Q: Which ribbon tabs first? → A: View · Display · Lighting (Tools added with its first tool).
 - Q: What does the right panel show? → A: Follows the ribbon and the selection: Part section when a part is selected, then the active tab's details.
 - Q: Where does the status readout go? → A: A thin status bar along the window bottom.
+- Q: What happens to the floating part preview card? → A: Its content (texture with R/G/B/A channels, material sphere) moves into the right panel's Part section; the card is retired.
+- Q: How should the ribbon's buttons look? → A: Large icon with the label underneath, grouped with the group name below (SolidCraft/Fusion style), about 72 pt tall.
 
 ## User Scenarios & Testing *(mandatory)*
 
@@ -99,9 +101,11 @@ The mode pill (Orbit / Turntable / Game, Spin) stays at the bottom centre. The s
 - **FR-006**: The mode pill MUST stay at the bottom centre of the 3D view.
 - **FR-009**: The ribbon MUST offer the tabs View, Display and Lighting with the commands listed in User Story 1.
 - **FR-010**: The context panel MUST show a Part section while a part is selected and the active tab's detailed values below it.
+- **FR-012**: Ribbon commands MUST be large icon buttons with the label underneath, grouped with the group name below, in a band about 72 pt tall.
+- **FR-013**: The Part section MUST show what the former preview card showed: texture with R/G/B/A channel views and the material sphere.
 - **FR-011**: A status bar along the window bottom MUST show file name, triangle count, part count and fps.
 - **FR-007**: The collapsed/expanded state of the ribbon and both panels MUST persist across launches.
-- **FR-008**: The 3D view (and the view cube, axis indicator and scale bar in it) MUST occupy the space between the panels and below the ribbon; nothing floats over the model except the mode pill, the view cube, axes, scale bar and the part preview card.
+- **FR-008**: The 3D view (and the view cube, axis indicator and scale bar in it) MUST occupy the space between the panels and below the ribbon; nothing floats over the model except the mode pill, the view cube, axes and scale bar (the part preview card is retired; its content lives in the context panel).
 
 ### Key Entities
 
