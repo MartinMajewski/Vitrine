@@ -8,3 +8,4 @@
 | Right-/middle-drag, left stick, 3D-mouse slide | pan, unlock | ignored |
 | Scroll / pinch / +− / 3D-mouse push | zoom (lock kept) | zoom |
 | F, Home, open model | frame/reset, unlock | frame/reset |
+| Switch mode (1/2/3, pill, menu, 3D-mouse button) | unlock | — |

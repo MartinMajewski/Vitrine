@@ -15,6 +15,7 @@
 - Q: Which midpoint should the turntable turn around? → A: The centre of the whole model.
 - Q: What should a double-click on a part do in Turntable mode? → A: Select only; no lock.
 - Q: Should the screen show that the camera is locked on a part? → A: Yes, a small crosshair (pivot marker) at the locked part's centre, chosen from three previews.
+- Q: Should switching camera mode end a lock? → A: Yes; any mode change unlocks (found by /speckit-analyze).
 
 ## User Scenarios & Testing *(mandatory)*
 
@@ -37,7 +38,7 @@ Clicking a part only selects it; the camera does not move and keeps orbiting whe
 
 ### User Story 2 - Unlocking the camera (Priority: P1)
 
-The lock ends when the owner pans, clears the selection, or selects another part; Frame Model (F) and Home also end it, and so does opening another model. Afterwards orbiting continues around the last point the camera turned around (after a pan: the ground point in the middle of the view).
+The lock ends when the owner pans, clears the selection, or selects another part; Frame Model (F) and Home also end it, and so do opening another model and switching camera mode. Afterwards orbiting continues around the last point the camera turned around (after a pan: the ground point in the middle of the view).
 
 **Why this priority**: Without a clear way out, the lock would trap the camera.
 
@@ -68,7 +69,7 @@ In Turntable mode there is no panning at all, by mouse, gamepad or 3D mouse. Eve
 ### Edge Cases
 
 - Double-clicking a part hidden or ghosted in the tree: the click passes through it (it cannot be picked), as for single clicks.
-- Switching from a locked Orbit view to Turntable: the turntable turns around the model's centre; switching back to Orbit keeps that pivot.
+- Switching from a locked Orbit view to another mode ends the lock; the turntable turns around the model's centre, and back in Orbit the camera orbits around where it then looks.
 - A part that is a single point or flat still frames to a sensible minimum distance.
 
 ## Requirements *(mandatory)*
@@ -77,7 +78,7 @@ In Turntable mode there is no panning at all, by mouse, gamepad or 3D mouse. Eve
 
 - **FR-001**: A single click on a part MUST select it without moving the camera or changing what it orbits around.
 - **FR-002**: A double-click on a part in Orbit mode MUST centre and frame the part and lock orbiting onto the part's centre.
-- **FR-003**: Panning, clearing the selection, selecting another part, Frame Model, Home and opening a model MUST end the lock.
+- **FR-003**: Panning, clearing the selection, selecting another part, Frame Model, Home, opening a model and switching camera mode MUST end the lock.
 - **FR-004**: In Turntable mode, panning by mouse, gamepad and 3D mouse MUST have no effect; manual movements MUST only rotate around the centre of the whole model; zoom MUST still work.
 - **FR-006**: A double-click on a part in Turntable mode MUST only select it (no lock, no framing).
 - **FR-007**: While a lock is active, a small crosshair MUST mark the locked part's centre in the viewport; it MUST disappear when the lock ends.

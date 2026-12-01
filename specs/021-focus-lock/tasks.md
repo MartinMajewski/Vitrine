@@ -47,6 +47,7 @@ None.
 
 - [x] T005 [US2] Unlock when the target moved by any pan (mouse, gamepad, 3D mouse), then retarget to the ground point, in apps/vitrine/src/navigation.rs
 - [x] T006 [US2] `frame_model` and Home unlock; the test covers deselect, other part, Home and a new model, in apps/vitrine/src/navigation.rs
+- [ ] T014 [US2] `set_mode` ends the lock on any mode change (analysis C1, clarified); extend the unlock test, in apps/vitrine/src/navigation.rs
 
 ---
 
@@ -67,7 +68,7 @@ None.
 ## Dependencies & Execution Order
 
 - T001 → US1, US2, US3.
-- T009 → T010 → T011 (helper, then tests, then drawing). T012 is independent of T009–T011 but shares navigation.rs with T010, so it runs after T010.
+- T009 → T010 → T011 (helper, then tests, then drawing). T012 and T014 are independent of T009–T011 but share navigation.rs with T010, so they run after T010.
 - T013 needs a bundle built after T009–T012.
 
 ## Parallel Example
