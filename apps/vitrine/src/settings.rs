@@ -33,7 +33,7 @@ const SHORTCUTS: [(&str, &str); 12] = [
     ("Cmd+S", "Save"),
     ("Cmd+Shift+S", "Save As"),
     ("Cmd+,", "Settings"),
-    ("1  2  3", "Orbit, Turntable, Game"),
+    ("1  2  3", "Free, Turntable, Game"),
     ("F", "Frame the model"),
     ("Arrow keys", "Rotate"),
     ("+  −", "Zoom"),

@@ -24,16 +24,16 @@ description: "Task list for 026 — rename Orbit mode to Free"
 
 **Independent Test**: Open the app; the mode switcher, menu bar mode items and Settings shortcut list read "Free"; pressing 1/Tab works as before.
 
-- [ ] T001 [P] [US1] Change the mode switcher label `(Mode::Orbit, "Orbit", "1")` to `(Mode::Orbit, "Free", "1")` in apps/vitrine/src/navigation.rs (FR-001)
-- [ ] T002 [P] [US1] Change the menu bar entry `(Mode::Orbit, "Orbit")` in `MODES` to `(Mode::Orbit, "Free")` in apps/vitrine/src/menu.rs (FR-002)
-- [ ] T003 [P] [US1] Change the shortcut list text `"Orbit, Turntable, Game"` to `"Free, Turntable, Game"` in apps/vitrine/src/settings.rs (FR-003)
+- [X] T001 [P] [US1] Change the mode switcher label `(Mode::Orbit, "Orbit", "1")` to `(Mode::Orbit, "Free", "1")` in apps/vitrine/src/navigation.rs (FR-001)
+- [X] T002 [P] [US1] Change the menu bar entry `(Mode::Orbit, "Orbit")` in `MODES` to `(Mode::Orbit, "Free")` in apps/vitrine/src/menu.rs (FR-002)
+- [X] T003 [P] [US1] Change the shortcut list text `"Orbit, Turntable, Game"` to `"Free, Turntable, Game"` in apps/vitrine/src/settings.rs (FR-003)
 
 **Checkpoint**: US1 complete — no user-visible "Orbit" label remains (FR-004); `Mode::Orbit` identifier, key 1, Tab order and start-up mode unchanged (FR-005); settings format untouched (FR-006).
 
 ## Phase 2: Polish & Cross-Cutting Concerns
 
-- [ ] T004 Run `grep -rnE '"[^"]*\bOrbit\b' apps crates --include='*.rs'` and confirm no match (SC-001, FR-004)
-- [ ] T005 Run `cargo fmt --all --check`, `cargo clippy --workspace --all-targets -- -D warnings`, `cargo test --workspace`; all pass (SC-002)
+- [X] T004 Run `grep -rnE '"[^"]*\bOrbit\b' apps crates --include='*.rs'` and confirm no match (SC-001, FR-004)
+- [X] T005 Run `cargo fmt --all --check`, `cargo clippy --workspace --all-targets -- -D warnings`, `cargo test --workspace`; all pass (SC-002)
 - [ ] T006 Build `scripts/bundle.sh`, `open dist/Vitrine.app`, walk quickstart.md steps 3–4 (US1 acceptance 1–4, SC-003), then quit via osascript
 
 ## Dependencies & Execution Order
