@@ -1,4 +1,4 @@
-//! Camera modes (orbit, turntable, game), their input, and the game-mode overlays.
+//! Camera modes (free, turntable, game), their input, and the game-mode overlays.
 
 pub mod cap_settings;
 mod space_mouse;
@@ -18,7 +18,7 @@ use vitrine_theme::color;
 
 #[derive(Clone, Copy, PartialEq, Debug)]
 pub enum Mode {
-    Orbit,
+    Free,
     Turntable,
     Game,
 }
@@ -62,7 +62,7 @@ pub struct Navigation {
 impl Navigation {
     pub fn new() -> Self {
         Self {
-            mode: Mode::Orbit,
+            mode: Mode::Free,
             orbit: OrbitCamera::default(),
             spin: true,
             world: World::default(),
@@ -205,7 +205,7 @@ impl Navigation {
     }
 
     /// What the camera turns around this frame. Turntable: always the model centre (and the
-    /// target follows it); Orbit: the locked part, else the last pivot.
+    /// target follows it); Free: the locked part, else the last pivot.
     fn frame_pivot(&mut self) -> Vec3 {
         if self.mode == Mode::Turntable {
             self.orbit.target = self.focus().0;
@@ -216,14 +216,14 @@ impl Navigation {
         }
     }
 
-    /// Only Orbit pans; Turntable only turns.
+    /// Only Free pans; Turntable only turns.
     fn pans(&self) -> bool {
-        self.mode == Mode::Orbit
+        self.mode == Mode::Free
     }
 
     /// The locked part's centre as drawn (with the fall offset), for the crosshair.
     pub fn locked_point(&self) -> Option<Vec3> {
-        (self.mode == Mode::Orbit)
+        (self.mode == Mode::Free)
             .then_some(self.locked?)
             .map(|c| c + self.world.model_offset())
     }
@@ -329,9 +329,9 @@ impl Navigation {
         );
         if cap.pressed & space_mouse::RIGHT != 0 {
             let next = match self.mode {
-                Mode::Orbit => Mode::Turntable,
+                Mode::Free => Mode::Turntable,
                 Mode::Turntable => Mode::Game,
-                Mode::Game => Mode::Orbit,
+                Mode::Game => Mode::Free,
             };
             self.set_mode(next, &ctx);
         }
@@ -342,7 +342,7 @@ impl Navigation {
 
         if !ctx.egui_wants_keyboard_input() {
             for (key, mode) in [
-                (Key::Num1, Mode::Orbit),
+                (Key::Num1, Mode::Free),
                 (Key::Num2, Mode::Turntable),
                 (Key::Num3, Mode::Game),
             ] {
@@ -353,7 +353,7 @@ impl Navigation {
             if self.mode == Mode::Game
                 && (ui.input(|i| i.key_pressed(Key::Escape)) || self.pad.menu_pressed)
             {
-                self.set_mode(Mode::Orbit, &ctx);
+                self.set_mode(Mode::Free, &ctx);
             }
             if self.mode != Mode::Game && ui.input(|i| i.key_pressed(Key::F)) {
                 self.frame_model();
@@ -362,7 +362,7 @@ impl Navigation {
 
         let mut input = PlayerInput::default();
         match self.mode {
-            Mode::Orbit | Mode::Turntable => {
+            Mode::Free | Mode::Turntable => {
                 // Any hand on the camera takes over from a flight where it is.
                 let scrolled = response.hovered()
                     && ui.input(|i| i.smooth_scroll_delta != Vec2::ZERO || i.zoom_delta() != 1.0);
@@ -396,7 +396,7 @@ impl Navigation {
                 rotate += glam::vec2(self.pad.right.x, -self.pad.right.y) * 360.0 * dt;
                 let old_orientation = self.orbit.orientation;
                 let pivot = self.frame_pivot();
-                if self.mode == Mode::Orbit {
+                if self.mode == Mode::Free {
                     self.orbit.trackball(rotate);
                     self.orbit.orientation = space_mouse::orbit_turn(
                         self.orbit.orientation,
@@ -541,7 +541,7 @@ impl Navigation {
                     .show(ui, |ui| {
                         ui.horizontal(|ui| {
                             for (mode, label, key) in [
-                                (Mode::Orbit, "Free", "1"),
+                                (Mode::Free, "Free", "1"),
                                 (Mode::Turntable, "Turntable", "2"),
                                 (Mode::Game, "Game", "3"),
                             ] {
@@ -822,7 +822,7 @@ mod focus_tests {
         let ctx = egui::Context::default();
         nav.set_mode(Mode::Turntable, &ctx);
         assert_eq!(nav.locked_point(), None);
-        nav.set_mode(Mode::Orbit, &ctx);
+        nav.set_mode(Mode::Free, &ctx);
         assert_eq!(nav.locked, None);
     }
 }

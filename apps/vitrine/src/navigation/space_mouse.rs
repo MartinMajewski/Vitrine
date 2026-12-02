@@ -195,7 +195,7 @@ fn dead_zone(raw: i16) -> f32 {
     v.signum() * ((v.abs() - DEAD_ZONE) / (1.0 - DEAD_ZONE)).max(0.0)
 }
 
-/// Orbit: the model turns as the cap does, roll included. `pitch_yaw_roll` are this frame's
+/// Free: the model turns as the cap does, roll included. `pitch_yaw_roll` are this frame's
 /// radians from [`super::cap_settings::Motion`]; the camera turns the other way.
 pub fn orbit_turn(orientation: Quat, pitch_yaw_roll: Vec3) -> Quat {
     let p = pitch_yaw_roll;
