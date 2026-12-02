@@ -34,7 +34,7 @@ description: "Task list for 026 — rename Orbit mode to Free"
 
 - [X] T004 Run `grep -rnE '"[^"]*\bOrbit\b' apps crates --include='*.rs'` and confirm no match (SC-001, FR-004)
 - [X] T005 Run `cargo fmt --all --check`, `cargo clippy --workspace --all-targets -- -D warnings`, `cargo test --workspace`; all pass (SC-002)
-- [ ] T006 Build `scripts/bundle.sh`, `open dist/Vitrine.app`, walk quickstart.md steps 3–4 (US1 acceptance 1–4, SC-003), then quit via osascript
+- [X] T006 Build `scripts/bundle.sh`, `open dist/Vitrine.app`, walk quickstart.md steps 3–4 (US1 acceptance 1–4, SC-003), then quit via osascript
 
 ## Dependencies & Execution Order
 
