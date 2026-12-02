@@ -28,6 +28,10 @@
 - **Rationale**: Adding an import to the world is additive: existing plug-ins don't import it and still instantiate against the host linker; changing `import-scene`'s signature or the package version would break installed third-party plug-ins.
 - **Alternatives considered**: new `import-scene` parameter (breaking); encoding it in the file name (hack).
 
+## R3b — Warnings
+- **Decision**: additive host function `report-warning: func(message: string)`; the host returns collected messages with the imported scene.
+- **Rationale**: FR-006 needs "N faces skipped"; the WIT `scene` record has no place for it and changing the record would break installed plug-ins.
+
 ## R4 — Saving STEP as STEP
 - **Decision**: host-side, format-neutral: when the plug-in that opened a file cannot export, the host keeps the file's bytes with the model. Save As lists that format as "<name> (original)"; writing it copies the bytes. Save (⌘S) on such a file writes the same bytes (a no-op on disk except the note). After a reorientation, a note says the reorientation is not in the STEP file (FR-012).
 - **Rationale**: No STEP writer needed (owner); exact geometry; core never parses the bytes (Constitution I).
