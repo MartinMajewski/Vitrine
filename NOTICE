@@ -25,3 +25,9 @@ apps/vitrine/src/ribbon/layout.rs — vendored from SolidCraft (https://github.c
 crates/ui-kit/src/ribbon.rs (ribbon layout: fit, collapse, » overflow, label wrapping) and its tests,
 commit 3e8251a58b, MIT OR Apache-2.0, (c) 2026 SolidCraft contributors; trimmed (no right-to-left
 labels, no widget registry or SolidCraft tokens).
+
+plugins/step/src/triangulate/ — vendored from foxtrot (https://github.com/Formlabs/foxtrot),
+triangulate/src, rev 69fb376, Copyright (c) 2021 Formlabs, MIT OR Apache-2.0; modified: meshing to a
+max. deviation and angle (all surface types), one mesh per part in an assembly tree, torus seams,
+triangulation by spade instead of foxtrot's cdt, no rayon. The plug-in also depends on foxtrot's
+step and nurbs crates (same licence).

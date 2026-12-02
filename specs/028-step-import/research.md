@@ -23,6 +23,12 @@
 - **Rationale**: Reuses foxtrot's Steiner-point path and CDT; closed forms for analytic surfaces; uniform refinement for splines is simple and bounded.
 - **Alternatives considered**: adaptive per-triangle refinement in 3D (better triangle counts, much more code); fixed counts (no control).
 
+## R2b — Findings while implementing (2026-12-02)
+- foxtrot's parser only accepts `.UNKNOWN.` for an unknown logical; files spell it `.U.` (SolidCraft's B-splines) → the plug-in's own pre-pass rewrites it, and keeps spaces inside names (foxtrot's `strip_flatten` dropped them: "Post (2)" became "Post(2)").
+- Refinement: after each triangulation, the surface point under each triangle's centre is measured (closest point for analytic surfaces, the surface at the triangle's own (u, v) for splines — foxtrot's Newton inversion can converge to the wrong (u, v)) and inserted where a limit is broken; edges are sampled at half the deviation so triangles along them can meet it.
+- Torus faces that go all the way round: the unrolling's wrap-around is put on the face's seam and seam points take the side of their loop neighbours; a seam walked out and back (unrolled cylinder) is a cut, not an outline.
+- foxtrot's `cdt` panics on near-degenerate input once refinement adds points → replaced by `spade` (exact predicates, `can_add_constraint`), inside/outside by flood fill over outline edges.
+
 ## R3 — Passing precision into the plug-in
 - **Decision**: new host function `mesh-precision: func() -> tuple<f32, f32>` (max. deviation in millimetres, max. angle in degrees) in the `format-plugin` world, package version unchanged.
 - **Rationale**: Adding an import to the world is additive: existing plug-ins don't import it and still instantiate against the host linker; changing `import-scene`'s signature or the package version would break installed third-party plug-ins.

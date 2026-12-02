@@ -12,7 +12,7 @@ A new format plug-in `plugins/step` (wasm32-wasip2) reads `.step`/`.stp` with fo
 
 **Language/Version**: Rust 2024 (host), plug-in crate edition 2024 for `wasm32-wasip2`; the vendored triangulate code is edition 2018 and is compiled as a module of the plug-in (edition-neutral code)
 
-**Primary Dependencies**: plug-in: `step`, `nurbs`, `cdt` from foxtrot (git `https://github.com/Formlabs/foxtrot`, rev `69fb376`, MIT OR Apache-2.0), `nalgebra-glm` 0.13, `log`, `thiserror`, `wit-bindgen` (workspace). Host: existing wasmtime, egui, rfd
+**Primary Dependencies**: plug-in: `step`, `nurbs` from foxtrot (git `https://github.com/Formlabs/foxtrot`, rev `69fb376`, MIT OR Apache-2.0), `spade` 2.15 (constrained Delaunay; replaced foxtrot's `cdt`, whose assertions panic on the near-degenerate points refinement makes — a panic aborts a wasm plug-in), `nalgebra-glm` 0.13, `log`, `thiserror`, `wit-bindgen` (workspace). Host: existing wasmtime, egui, rfd
 
 **Storage**: original STEP bytes in memory with the open model; last confirmed precision in the existing eframe storage (same mechanism as `layout.v1`)
 

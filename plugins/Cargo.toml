@@ -1,7 +1,7 @@
 # Format plug-ins: a separate workspace built for wasm32-wasip2 by crates/plugin-host/build.rs.
 [workspace]
 resolver = "3"
-members = ["stl", "obj", "3mf", "gltf"]
+members = ["stl", "obj", "3mf", "gltf", "step"]
 
 [workspace.package]
 version = "0.1.0"

@@ -112,6 +112,13 @@ world format-plugin {
     /// is no folder (export, bytes-only import).
     import read-related-file: func(name: string) -> option<list<u8>>;
 
+    /// Mesh precision for formats that triangulate exact geometry (STEP): (max. deviation in
+    /// millimetres, max. angle in degrees). Plug-ins that store triangles don't import it.
+    import mesh-precision: func() -> tuple<f32, f32>;
+
+    /// A non-fatal problem the user should know about ("12 faces could not be shown").
+    import report-warning: func(message: string);
+
     export info: func() -> plugin-info;
     export import-scene: func(data: list<u8>, file-name: string) -> result<scene, string>;
     /// `file-name` is the chosen file's name (no folder), e.g. "kart.obj".
