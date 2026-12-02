@@ -8,6 +8,12 @@
 
 **Input**: User description: "Lets implement a STEP file importer. As a Polygon-Modell cannot be easily converted into STEP, no exporter is needed at the moment. Saving STEP to Step should be possible."
 
+## Clarifications
+
+### Session 2026-12-02
+
+- Q: If an opened STEP file is reoriented in Vitrine and then saved as STEP, what is written? → A: The original STEP geometry, unchanged; Vitrine tells the owner the reorientation is not included (FR-012).
+
 ## User Scenarios & Testing *(mandatory)*
 
 ### User Story 1 - Open a STEP file and look at it (Priority: P1)
@@ -49,6 +55,7 @@ After opening a STEP file, the owner uses Save or Save As and chooses STEP as th
 - A STEP file with surface types or entities the importer cannot turn into triangles: the parts it can read are shown and the owner is told how many could not be shown; if none can be read, it is an error.
 - A STEP file holding no solid geometry (only drawings, points or metadata): error "no 3D geometry found".
 - A very large assembly (hundreds of parts, file of 100 MB): opens within the plug-in's time and memory limits or fails with a clear message, never hangs the app.
+- The opened file is moved, changed or deleted on disk after opening: saving as STEP still writes the file as it was when opened.
 - Files with the `.stp` extension or upper-case `.STEP` open the same way.
 - STEP files encoded with non-ASCII part names (STEP's escaped Unicode) show readable names in the tree.
 
