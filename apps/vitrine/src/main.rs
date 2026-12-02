@@ -487,7 +487,7 @@ impl App {
             self.tree.pick(key);
             if let Some(key) = key
                 && response.double_clicked()
-                && self.nav.mode == navigation::Mode::Orbit
+                && self.nav.mode == navigation::Mode::Free
             {
                 self.nav.focus_part(scene, key);
                 ui.ctx().request_repaint();
