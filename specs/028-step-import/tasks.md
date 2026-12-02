@@ -69,7 +69,7 @@ description: "Task list for 028 — open STEP files"
 ## Phase 6: Polish & Cross-Cutting
 
 - [ ] T023 Update HANDOFF.md and AGENTS.md layout notes only if needed (plugins list mentions STEP)
-- [ ] T024 Run `cd plugins && cargo test` and from root `cargo fmt --all --check`, `cargo clippy --workspace --all-targets -- -D warnings`, `cargo test --workspace`
+- [X] T024 Run `cd plugins && cargo test` and from root `cargo fmt --all --check`, `cargo clippy --workspace --all-targets -- -D warnings`, `cargo test --workspace`
 - [ ] T025 `scripts/bundle.sh`, `open dist/Vitrine.app`, walk quickstart.md manual 1–10; check SC-003 (byte-identical STEP save) and time SC-001 on bracket and the largest sample
 
 ## Dependencies & Execution Order

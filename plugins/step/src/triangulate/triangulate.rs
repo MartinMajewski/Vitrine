@@ -28,74 +28,91 @@ const MAX_FACE_POINTS: usize = 200_000;
 
 /// Vitrine: constrained Delaunay triangulation of a face's 2D points with spade, whose exact
 /// predicates and non-panicking constraint API replace foxtrot's `cdt` (whose assertions fire on
-/// the near-degenerate points refinement makes, and a panic aborts a wasm plug-in). Returns the
-/// triangles inside the outline (an odd number of outline edges away from the outside), as
-/// indices into `pts`, counter-clockwise.
-fn run_cdt(pts: &[(f64, f64)], edges: &[(usize, usize)])
-    -> Result<Vec<(usize, usize, usize)>, String>
-{
-    use spade::{ConstrainedDelaunayTriangulation, Point2, Triangulation};
-    let mut cdt = ConstrainedDelaunayTriangulation::<Point2<f64>>::new();
-    let mut handles = Vec::with_capacity(pts.len());
-    for &(x, y) in pts {
-        handles.push(cdt.insert(Point2::new(x, y)).map_err(|e| format!("{:?}", e))?);
-    }
-    // A vertex inserted twice (same point) keeps the first index.
-    let mut index = vec![usize::MAX; cdt.num_vertices()];
-    for (i, h) in handles.iter().enumerate() {
-        if index[h.index()] == usize::MAX {
-            index[h.index()] = i;
+/// the near-degenerate points refinement makes, and a panic aborts a wasm plug-in). Refinement
+/// inserts into it in place instead of triangulating the face again each round.
+struct FaceCdt {
+    cdt: spade::ConstrainedDelaunayTriangulation<spade::Point2<f64>>,
+    /// spade vertex index → index into the face's points (the first one inserted there).
+    index: Vec<usize>,
+}
+
+impl FaceCdt {
+    fn new(pts: &[(f64, f64)], edges: &[(usize, usize)]) -> Result<Self, String> {
+        let mut me = Self { cdt: Default::default(), index: Vec::new() };
+        let handles = pts.iter().enumerate()
+            .map(|(i, &p)| me.insert(i, p))
+            .collect::<Result<Vec<_>, _>>()?;
+        // A seam walked out and back (a full cylinder unrolled to a ring) is a cut with the face
+        // on both sides, not an outline: an edge used an even number of times is left out.
+        let mut uses: HashMap<(usize, usize), usize> = HashMap::new();
+        for &(a, b) in edges {
+            let (ha, hb) = (handles[a].index(), handles[b].index());
+            *uses.entry((ha.min(hb), ha.max(hb))).or_default() += 1;
         }
-    }
-    // A seam walked out and back (a full cylinder unrolled to a ring) is a cut with the face
-    // on both sides, not an outline: an edge used an even number of times is left out.
-    let mut uses: HashMap<(usize, usize), usize> = HashMap::new();
-    for &(a, b) in edges {
-        let (ha, hb) = (handles[a].index(), handles[b].index());
-        *uses.entry((ha.min(hb), ha.max(hb))).or_default() += 1;
-    }
-    for &(a, b) in edges {
-        let (ha, hb) = (handles[a], handles[b]);
-        if ha == hb || uses[&(ha.index().min(hb.index()), ha.index().max(hb.index()))] % 2 == 0 {
-            continue;
+        for &(a, b) in edges {
+            let (ha, hb) = (handles[a], handles[b]);
+            if ha == hb || uses[&(ha.index().min(hb.index()), ha.index().max(hb.index()))] % 2 == 0 {
+                continue;
+            }
+            if !me.cdt.can_add_constraint(ha, hb) {
+                return Err("CrossingFixedEdge".into());
+            }
+            me.cdt.add_constraint(ha, hb);
         }
-        if !cdt.can_add_constraint(ha, hb) {
-            return Err("CrossingFixedEdge".into());
-        }
-        cdt.add_constraint(ha, hb);
+        Ok(me)
     }
 
-    // Flood the faces from the outside; crossing an outline edge flips inside/outside.
-    let mut depth = vec![u32::MAX; cdt.num_all_faces()];
-    let mut queue = std::collections::VecDeque::new();
-    for e in cdt.convex_hull() {
-        for (edge, face) in [(e, e.face()), (e.rev(), e.rev().face())] {
-            if let Some(f) = face.as_inner() {
-                if depth[f.fix().index()] == u32::MAX {
-                    depth[f.fix().index()] = u32::from(cdt.is_constraint_edge(edge.as_undirected().fix()));
-                    queue.push_back(f.fix());
+    /// Adds point `i` of the face; a point already there keeps its first index.
+    fn insert(&mut self, i: usize, (x, y): (f64, f64))
+        -> Result<spade::handles::FixedVertexHandle, String>
+    {
+        use spade::Triangulation;
+        let h = self.cdt.insert(spade::Point2::new(x, y)).map_err(|e| format!("{:?}", e))?;
+        if self.index.len() < self.cdt.num_vertices() {
+            self.index.resize(self.cdt.num_vertices(), usize::MAX);
+        }
+        if self.index[h.index()] == usize::MAX {
+            self.index[h.index()] = i;
+        }
+        Ok(h)
+    }
+
+    /// The triangles inside the outline (an odd number of outline edges away from the outside),
+    /// as point indices, counter-clockwise.
+    fn triangles(&self) -> Vec<(usize, usize, usize)> {
+        use spade::Triangulation;
+        let cdt = &self.cdt;
+        let mut depth = vec![u32::MAX; cdt.num_all_faces()];
+        let mut queue = std::collections::VecDeque::new();
+        for e in cdt.convex_hull() {
+            for (edge, face) in [(e, e.face()), (e.rev(), e.rev().face())] {
+                if let Some(f) = face.as_inner() {
+                    if depth[f.fix().index()] == u32::MAX {
+                        depth[f.fix().index()] = u32::from(cdt.is_constraint_edge(edge.as_undirected().fix()));
+                        queue.push_back(f.fix());
+                    }
                 }
             }
         }
-    }
-    while let Some(f) = queue.pop_front() {
-        let d = depth[f.index()];
-        for e in cdt.face(f).adjacent_edges() {
-            if let Some(n) = e.rev().face().as_inner() {
-                if depth[n.fix().index()] == u32::MAX {
-                    depth[n.fix().index()] = d + u32::from(cdt.is_constraint_edge(e.as_undirected().fix()));
-                    queue.push_back(n.fix());
+        while let Some(f) = queue.pop_front() {
+            let d = depth[f.index()];
+            for e in cdt.face(f).adjacent_edges() {
+                if let Some(n) = e.rev().face().as_inner() {
+                    if depth[n.fix().index()] == u32::MAX {
+                        depth[n.fix().index()] = d + u32::from(cdt.is_constraint_edge(e.as_undirected().fix()));
+                        queue.push_back(n.fix());
+                    }
                 }
             }
         }
+        cdt.inner_faces()
+            .filter(|f| depth[f.fix().index()] % 2 == 1)
+            .map(|f| {
+                let [a, b, c] = f.vertices().map(|v| self.index[v.fix().index()]);
+                (a, b, c)
+            })
+            .collect()
     }
-    Ok(cdt.inner_faces()
-        .filter(|f| depth[f.fix().index()] % 2 == 1)
-        .map(|f| {
-            let [a, b, c] = f.vertices().map(|v| index[v.fix().index()]);
-            (a, b, c)
-        })
-        .collect())
 }
 
 /// Vitrine: the largest angle between any two of a triangle's corner normals (radians).
@@ -594,15 +611,17 @@ fn advanced_face(s: &StepFile, f: AdvancedFace, mesh: &mut Mesh,
     let (deviation, angle) = crate::triangulate::tolerance();
     let aspect = surf.aspect_ratio();
     let mut triangles = None;
+    let mut face_cdt = match FaceCdt::new(&pts, &edges) {
+        Ok(c) => Some(c),
+        Err(e) => {
+            error!("Could not triangulate {}: {}", face.face_geometry.0, e);
+            stats.num_errors += 1;
+            None
+        }
+    };
     for round in 0..MAX_REFINE_ROUNDS {
-        let t = match run_cdt(&pts, &edges) {
-            Ok(t) => t,
-            Err(e) => {
-                error!("Could not triangulate {}: {}", face.face_geometry.0, e);
-                stats.num_errors += 1;
-                break;
-            }
-        };
+        let Some(fc) = &mut face_cdt else { break };
+        let t = fc.triangles();
         let mut added = 0;
         let mut worst: f64 = 0.0;
         let refine = round + 1 < MAX_REFINE_ROUNDS && pts.len() < MAX_FACE_POINTS;
@@ -634,7 +653,11 @@ fn advanced_face(s: &StepFile, f: AdvancedFace, mesh: &mut Mesh,
             {
                 continue;
             }
-            pts.push((uv.x, uv.y * aspect));
+            let p2 = (uv.x, uv.y * aspect);
+            if !(p2.0.is_finite() && p2.1.is_finite()) || fc.insert(pts.len(), p2).is_err() {
+                continue;
+            }
+            pts.push(p2);
             mesh.verts.push(mesh::Vertex {
                 pos: q,
                 norm: surf.normal(q, uv),

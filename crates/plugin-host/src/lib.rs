@@ -68,15 +68,31 @@ pub struct Precision {
 }
 
 impl Precision {
-    pub const COARSE: Self = Self { max_deviation_mm: 0.1, max_angle_deg: 30.0 };
-    pub const NORMAL: Self = Self { max_deviation_mm: 0.05, max_angle_deg: 15.0 };
-    pub const FINE: Self = Self { max_deviation_mm: 0.01, max_angle_deg: 5.0 };
+    pub const COARSE: Self = Self {
+        max_deviation_mm: 0.1,
+        max_angle_deg: 30.0,
+    };
+    pub const NORMAL: Self = Self {
+        max_deviation_mm: 0.05,
+        max_angle_deg: 15.0,
+    };
+    pub const FINE: Self = Self {
+        max_deviation_mm: 0.01,
+        max_angle_deg: 5.0,
+    };
 
     /// Within 0.001–10 mm and 1–45°; NaN becomes Normal's value.
     pub fn clamped(self) -> Self {
-        let clamp = |v: f32, lo: f32, hi: f32, default: f32| if v.is_nan() { default } else { v.clamp(lo, hi) };
+        let clamp = |v: f32, lo: f32, hi: f32, default: f32| {
+            if v.is_nan() { default } else { v.clamp(lo, hi) }
+        };
         Self {
-            max_deviation_mm: clamp(self.max_deviation_mm, 0.001, 10.0, Self::NORMAL.max_deviation_mm),
+            max_deviation_mm: clamp(
+                self.max_deviation_mm,
+                0.001,
+                10.0,
+                Self::NORMAL.max_deviation_mm,
+            ),
             max_angle_deg: clamp(self.max_angle_deg, 1.0, 45.0, Self::NORMAL.max_angle_deg),
         }
     }
@@ -311,7 +327,7 @@ impl PluginHost {
         let (mut store, instance) = self.instantiate(&plugin.component, base_dir, precision)?;
         let scene = instance
             .call_import_scene(&mut store, bytes, file_name)
-            .map_err(|e| format!("{} plug-in failed: {}", plugin.info.name, err(e)))??;
+            .map_err(|e| failure(&plugin.info.name, &e))??;
         let scene = from_wit(scene)?;
         scene.validate()?;
         Ok((scene, std::mem::take(&mut store.data_mut().warnings)))
@@ -329,7 +345,7 @@ impl PluginHost {
         let (mut store, instance) = self.instantiate(&plugin.component, None, Precision::NORMAL)?;
         let out = instance
             .call_export_scene(&mut store, &to_wit(scene), file_name)
-            .map_err(|e| format!("{} plug-in failed: {}", plugin.info.name, err(e)))??;
+            .map_err(|e| failure(&plugin.info.name, &e))??;
         // macOS file names are case-insensitive.
         let mut seen = HashSet::from([file_name.to_lowercase()]);
         for f in &out.related {
@@ -356,6 +372,20 @@ pub struct Exported {
 /// Trust boundary: a plug-in may only name a plain, visible file in the export's folder.
 fn safe_related_name(name: &str) -> bool {
     !name.is_empty() && !name.starts_with('.') && !name.contains(['/', '\\', ':', '\0'])
+}
+
+/// Says in plain words why a plug-in call stopped: its time limit, or a crash or lack of memory.
+fn failure(plugin: &str, e: &wasmtime::Error) -> String {
+    match e.downcast_ref::<wasmtime::Trap>() {
+        Some(wasmtime::Trap::Interrupt) => format!(
+            "{plugin} plug-in took longer than {} s and was stopped (the file may be too large)",
+            TIME_LIMIT_TICKS * EPOCH_TICK.as_millis() as u64 / 1000
+        ),
+        Some(wasmtime::Trap::UnreachableCodeReached) => {
+            format!("{plugin} plug-in stopped: it ran out of memory or hit a problem in the file")
+        }
+        _ => format!("{plugin} plug-in failed: {}", err(e)),
+    }
 }
 
 fn err(e: impl std::fmt::Display) -> String {
