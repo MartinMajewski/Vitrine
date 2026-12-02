@@ -51,8 +51,15 @@
       <key>LSHandlerRank</key><string>Alternate</string>
       <key>LSItemContentTypes</key><array><string>org.khronos.glb</string></array>
     </dict>
+    <dict>
+      <key>CFBundleTypeName</key><string>STEP model</string>
+      <key>CFBundleTypeRole</key><string>Viewer</string>
+      <!-- Alternate: offered under Open With; CAD apps stay the default. -->
+      <key>LSHandlerRank</key><string>Alternate</string>
+      <key>LSItemContentTypes</key><array><string>com.bambulab.step</string></array>
+    </dict>
   </array>
-  <!-- 3MF for Macs without Bambu Studio, which is what declares com.bambulab.3mf today. -->
+  <!-- Types for Macs without the apps that declare them: 3MF (Bambu Studio declares com.bambulab.3mf), STEP. -->
   <key>UTImportedTypeDeclarations</key>
   <array>
     <dict>
@@ -60,6 +67,13 @@
       <key>UTTypeDescription</key><string>3D Manufacturing Format</string>
       <key>UTTypeConformsTo</key><array><string>public.data</string><string>public.3d-content</string></array>
       <key>UTTypeTagSpecification</key><dict><key>public.filename-extension</key><array><string>3mf</string></array></dict>
+    </dict>
+    <!-- STEP has no system type; Bambu Studio declares com.bambulab.step, so we use the same id on Macs without it. -->
+    <dict>
+      <key>UTTypeIdentifier</key><string>com.bambulab.step</string>
+      <key>UTTypeDescription</key><string>STEP CAD model</string>
+      <key>UTTypeConformsTo</key><array><string>public.data</string><string>public.3d-content</string></array>
+      <key>UTTypeTagSpecification</key><dict><key>public.filename-extension</key><array><string>step</string><string>stp</string></array></dict>
     </dict>
   </array>
 </dict>

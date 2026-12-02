@@ -39,8 +39,8 @@ description: "Task list for 028 — open STEP files"
 - [X] T010 [US1] Tree output in plugins/step/src/triangulate/triangulate.rs: return per-representation nodes (product name, transform, child nodes, per-brep meshes with per-vertex colour or none) instead of one merged mesh, plus counts of failed faces (R7, FR-004, FR-005)
 - [X] T011 [US1] WIT glue in plugins/step/src/lib.rs: `info()` (import-only, extensions step/stp); `import-scene` reads `mesh-precision`, converts d to file units, strips/parses, meshes, builds the WIT scene (unit-meters, nodes, meshes, colours), errors "not a STEP file" / "no 3D geometry found", calls `report-warning("N faces could not be shown")` when faces were skipped, errors when nothing could be read (FR-006, FR-001, FR-003, FR-005)
 - [X] T012 [US1] Plug-in tests in plugins/step/src/lib.rs: every sample opens; assembly has ≥5 named nodes; colours present; bracket-inch bbox equals bracket bbox in metres (±0.1 %); truncated and random bytes give Err without panic; deviation bound: for every triangle at Coarse/Normal/Fine, the surface point at the triangle's uv centroid lies within d of the triangle plane (SC-002, SC-005, SC-006); Fine has ≥3× Coarse triangles on bracket
-- [ ] T013 [US1] Show plug-in warnings: `PluginHost::import_with` returns the `report-warning` messages next to the scene; the app shows them in its status message after opening in apps/vitrine/src/main.rs (FR-006)
-- [ ] T014 [P] [US1] STEP document type in packaging/macos/Info.plist (com.bambulab.step + imported declaration, extensions step/stp) (R8)
+- [X] T013 [US1] Show plug-in warnings: `PluginHost::import_with` returns the `report-warning` messages next to the scene; the app shows them in its status message after opening in apps/vitrine/src/main.rs (FR-006)
+- [X] T014 [P] [US1] STEP document type in packaging/macos/Info.plist (com.bambulab.step + imported declaration, extensions step/stp) (R8)
 
 **Checkpoint**: STEP files open, at Normal precision, with tree, colours and units.
 
@@ -50,9 +50,9 @@ description: "Task list for 028 — open STEP files"
 
 **Independent Test**: quickstart manual 5 and 7 (STEP part).
 
-- [ ] T015 [US2] Keep the original bytes with the open model when its importing plug-in cannot export (apps/vitrine/src/main.rs, open path and `scene` state)
-- [ ] T016 [US2] Save As lists the original format as "<Format> (original)" when bytes are kept; `save`/`save_to` write the kept bytes for that extension; after a reorientation show the note "The reorientation is not part of the STEP file" (FR-012) in apps/vitrine/src/main.rs
-- [ ] T017 [US2] Tests in apps/vitrine/src/main.rs: export filter list includes "(original)" only for kept bytes; saving to the original extension writes identical bytes
+- [X] T015 [US2] Keep the original bytes with the open model when its importing plug-in cannot export (apps/vitrine/src/main.rs, open path and `scene` state)
+- [X] T016 [US2] Save As lists the original format as "<Format> (original)" when bytes are kept; `save`/`save_to` write the kept bytes for that extension; after a reorientation show the note "The reorientation is not part of the STEP file" (FR-012) in apps/vitrine/src/main.rs
+- [X] T017 [US2] Tests in apps/vitrine/src/main.rs: export filter list includes "(original)" only for kept bytes; saving to the original extension writes identical bytes
 
 ## Phase 5: User Story 3 — Choose how precise a mesh saved from STEP is (P2)
 
@@ -60,11 +60,11 @@ description: "Task list for 028 — open STEP files"
 
 **Independent Test**: quickstart manual 6–8.
 
-- [ ] T018 [US3] apps/vitrine/src/precision.rs: sheet per contracts/precision-sheet.md (theme tokens, existing widgets); presets; Custom fields with clamping; result line; Cancel/Save; Esc/Return (FR-014, FR-015)
-- [ ] T019 [US3] Background preview job in apps/vitrine/src/precision.rs + main.rs: debounce 300 ms; `import_with(original, name, dir, precision)` → reorient as the open model → `export(target)`; newest request wins; Save writes the computed `Exported` via `write_export`
-- [ ] T020 [US3] Route Save As: original-format target → T016 path; mesh target with kept bytes → open the sheet; otherwise unchanged (apps/vitrine/src/main.rs)
-- [ ] T021 [US3] Persist the last confirmed precision under `mesh_precision.v1` in eframe storage (apps/vitrine/src/main.rs `save`/startup) (FR-016)
-- [ ] T022 [US3] Tests: preset values; clamping; storage round-trip; preview triangle count equals the triangles in the exported STL (SC-007) using bracket.step
+- [X] T018 [US3] apps/vitrine/src/precision.rs: sheet per contracts/precision-sheet.md (theme tokens, existing widgets); presets; Custom fields with clamping; result line; Cancel/Save; Esc/Return (FR-014, FR-015)
+- [X] T019 [US3] Background preview job in apps/vitrine/src/precision.rs + main.rs: debounce 300 ms; `import_with(original, name, dir, precision)` → reorient as the open model → `export(target)`; newest request wins; Save writes the computed `Exported` via `write_export`
+- [X] T020 [US3] Route Save As: original-format target → T016 path; mesh target with kept bytes → open the sheet; otherwise unchanged (apps/vitrine/src/main.rs)
+- [X] T021 [US3] Persist the last confirmed precision under `mesh_precision.v1` in eframe storage (apps/vitrine/src/main.rs `save`/startup) (FR-016)
+- [X] T022 [US3] Tests: preset values; clamping; storage round-trip; preview triangle count equals the triangles in the exported STL (SC-007) using bracket.step
 
 ## Phase 6: Polish & Cross-Cutting
 
