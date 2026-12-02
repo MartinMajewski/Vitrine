@@ -29,7 +29,7 @@ description: "Task list for 027 — Mode::Orbit becomes Mode::Free"
 ## Phase 2: Polish & Cross-Cutting Concerns
 
 - [X] T005 Run quickstart.md steps 1–2: grep finds nothing; fmt, clippy, tests pass (SC-001, SC-002)
-- [ ] T006 Build `scripts/bundle.sh`, `open dist/Vitrine.app`, walk quickstart.md steps 3–4 (SC-003, FR-004)
+- [X] T006 Build `scripts/bundle.sh`, `open dist/Vitrine.app`, walk quickstart.md steps 3–4 (SC-003, FR-004)
 
 ## Dependencies & Execution Order
 
