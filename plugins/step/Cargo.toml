@@ -1,0 +1,18 @@
+[package]
+name = "vitrine-plugin-step"
+description = "STEP import for Vitrine (meshing based on foxtrot)"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+wit-bindgen.workspace = true
+step = { git = "https://github.com/Formlabs/foxtrot", rev = "69fb376" }
+nurbs = { git = "https://github.com/Formlabs/foxtrot", rev = "69fb376" }
+nalgebra-glm = "0.13"
+log = "0.4"
+thiserror = "1"
+spade = "2.15.1"

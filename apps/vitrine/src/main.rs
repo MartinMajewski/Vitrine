@@ -17,6 +17,7 @@ mod navigation;
 #[cfg(target_os = "macos")]
 mod open_documents;
 mod panels;
+mod precision;
 mod ribbon;
 mod scale;
 mod scene_tree;
@@ -70,11 +71,24 @@ fn main() -> eframe::Result {
 }
 
 /// Result of a background job.
+/// A model opened from a format no plug-in writes (STEP): its file as opened, so Save can write
+/// it back unchanged and a mesh can be made again at another precision (028).
+#[derive(Clone)]
+struct Original {
+    bytes: std::sync::Arc<Vec<u8>>,
+    /// Format name and extensions, from the plug-in that opened it.
+    format: String,
+    exts: Vec<String>,
+}
+
 enum Done {
     Loaded(
         Box<Scene>,
         PathBuf,
         Vec<Option<vitrine_render::DecodedTexture>>,
+        Option<Original>,
+        /// What the plug-in reported ("3 of 120 faces could not be shown").
+        Vec<String>,
     ),
     /// Export bytes ready; `clashes` are related files that exist with other content.
     Exported(PathBuf, Box<vitrine_plugin_host::Exported>, Vec<String>),
@@ -114,6 +128,16 @@ struct App {
     colors: Colors,
     /// The open model, its file and its triangle count.
     scene: Option<(Scene, PathBuf, usize)>,
+    /// The open model's file as opened, when no plug-in writes its format.
+    original: Option<Original>,
+    /// Up axis the open model was turned to (None: the file's own).
+    orient_up: Option<glam::Vec3>,
+    /// Said after the next save ("the reorientation is not part of the STEP file").
+    save_note: Option<String>,
+    /// Mesh precision sheet, while open.
+    sheet: Option<precision::Sheet>,
+    /// Last confirmed mesh precision.
+    mesh_precision: precision::Choice,
     job: Option<(String, Receiver<Done>)>,
     message: Option<(String, bool)>,
 }
@@ -133,9 +157,34 @@ fn export_formats(host: &PluginHost) -> Vec<(String, Vec<String>)> {
 }
 
 /// Whether `path`'s extension is one of `exts` (ignoring case).
+/// What Save As offers: the original format first when the model keeps its file, then the writers.
+fn save_formats(host: &PluginHost, original: Option<&Original>) -> Vec<(String, Vec<String>)> {
+    original
+        .map(|o| (format!("{} (original)", o.format), o.exts.clone()))
+        .into_iter()
+        .chain(export_formats(host))
+        .collect()
+}
+
 fn writable(path: &Path, exts: &[String]) -> bool {
     path.extension()
         .is_some_and(|e| exts.iter().any(|x| e.eq_ignore_ascii_case(x)))
+}
+
+/// The file's bytes when no plug-in writes its format (STEP), so Save can write it back.
+fn keep_original(host: &PluginHost, path: &Path, bytes: Vec<u8>) -> Option<Original> {
+    let ext = path.extension()?.to_string_lossy().to_ascii_lowercase();
+    let reader = host.plugins().iter().find(|p| {
+        p.info.can_import && host.is_enabled(&p.info.id) && p.info.extensions.contains(&ext)
+    })?;
+    let written = export_formats(host)
+        .iter()
+        .any(|(_, exts)| exts.contains(&ext));
+    (!written).then(|| Original {
+        bytes: std::sync::Arc::new(bytes),
+        format: reader.info.name.clone(),
+        exts: reader.info.extensions.clone(),
+    })
 }
 
 fn file_name(path: &Path) -> String {
@@ -194,6 +243,14 @@ impl App {
                 selection: rgba(color("viewport.selection")),
             },
             scene: None,
+            original: None,
+            orient_up: None,
+            save_note: None,
+            sheet: None,
+            mesh_precision: cc
+                .storage
+                .and_then(|st| eframe::get_value(st, precision::KEY))
+                .unwrap_or_default(),
             job: None,
             message: None,
         };
@@ -261,10 +318,16 @@ impl App {
         std::thread::spawn(move || {
             let done = match std::fs::read(&path) {
                 Err(e) => Done::Failed(format!("Can't read {}: {e}", file_name(&path))),
-                Ok(bytes) => match host.import(&bytes, &file_name(&path), path.parent()) {
-                    Ok(scene) => {
+                Ok(bytes) => match host.import_with(
+                    &bytes,
+                    &file_name(&path),
+                    path.parent(),
+                    vitrine_plugin_host::Precision::NORMAL,
+                ) {
+                    Ok((scene, warnings)) => {
                         let textures = vitrine_render::decode_textures(&scene);
-                        Done::Loaded(Box::new(scene), path, textures)
+                        let original = keep_original(&host, &path, bytes);
+                        Done::Loaded(Box::new(scene), path, textures, original, warnings)
                     }
                     Err(e) => Done::Failed(e),
                 },
@@ -275,16 +338,66 @@ impl App {
     }
 
     /// Writes the open model back to its own file, in its own format; Save As when that
-    /// format can't be written.
+    /// format can't be written. A model that keeps its original file (STEP) writes that back.
     fn save(&mut self) {
-        let (Ok(host), Some((_, path, _))) = (&self.host, &self.scene) else {
+        let (Ok(_), Some((_, path, _))) = (&self.host, &self.scene) else {
             return;
         };
-        let exts: Vec<String> = export_formats(host).into_iter().flat_map(|f| f.1).collect();
-        if writable(path, &exts) {
-            self.save_to(path.clone());
+        let path = path.clone();
+        if self
+            .original
+            .as_ref()
+            .is_some_and(|o| writable(&path, &o.exts))
+            || self.writes(&path)
+        {
+            self.save_target(path);
         } else {
             self.save_as();
+        }
+    }
+
+    /// A plug-in writes `path`'s format.
+    fn writes(&self, path: &Path) -> bool {
+        let Ok(host) = &self.host else { return false };
+        let exts: Vec<String> = export_formats(host).into_iter().flat_map(|f| f.1).collect();
+        writable(path, &exts)
+    }
+
+    /// Saves to `path`: the original file for its own format, the precision sheet when a model
+    /// with an original file becomes a mesh, otherwise the open model through its writer.
+    fn save_target(&mut self, path: PathBuf) {
+        let Some(o) = self.original.clone() else {
+            self.save_to(path);
+            return;
+        };
+        if writable(&path, &o.exts) {
+            if self.orient_up.is_some() {
+                self.save_note = Some(format!(
+                    "the reorientation is not part of the {} file",
+                    o.format
+                ));
+            }
+            let out = vitrine_plugin_host::Exported {
+                data: o.bytes.to_vec(),
+                related: vec![],
+            };
+            self.write_export(path, out, &[]);
+        } else if let (true, Ok(host), Some((_, open, _))) =
+            (self.writes(&path), &self.host, &self.scene)
+        {
+            let source = precision::Source {
+                bytes: o.bytes,
+                name: file_name(open),
+                up: self.orient_up,
+            };
+            self.sheet = Some(precision::Sheet::new(
+                path,
+                source,
+                host.clone(),
+                self.mesh_precision,
+            ));
+        } else {
+            self.save_to(path);
         }
     }
 
@@ -302,11 +415,11 @@ impl App {
         if let Some(dir) = path.parent() {
             dialog = dialog.set_directory(dir);
         }
-        for (name, exts) in export_formats(host) {
+        for (name, exts) in save_formats(host, self.original.as_ref()) {
             dialog = dialog.add_filter(name, &exts);
         }
         if let Some(path) = dialog.save_file() {
-            self.save_to(path);
+            self.save_target(path);
         }
     }
 
@@ -392,7 +505,9 @@ impl App {
         };
         self.job = None;
         match done {
-            Done::Loaded(scene, path, textures) => {
+            Done::Loaded(scene, path, textures, original, warnings) => {
+                self.original = original;
+                self.orient_up = None;
                 self.recent = menu::push_recent(&self.recent, &path, Path::exists);
                 ViewportRenderer::set_scene(
                     &self.render_state,
@@ -416,16 +531,41 @@ impl App {
                     scene.textures.len(),
                 ];
                 self.scene = Some((*scene, path, tris));
-                self.message = None;
+                self.message = (!warnings.is_empty()).then(|| (warnings.join(" · "), false));
             }
             Done::Exported(path, out, clashes) => self.write_export(path, *out, &clashes),
             Done::Saved(path) => {
-                self.message = Some((format!("Saved {}", file_name(&path)), false));
+                let note = self
+                    .save_note
+                    .take()
+                    .map_or_else(String::new, |n| format!(" — {n}"));
+                self.message = Some((format!("Saved {}{note}", file_name(&path)), false));
                 if let Some((_, open, _)) = &mut self.scene {
                     *open = path;
                 }
             }
-            Done::Failed(msg) => self.message = Some((msg, true)),
+            Done::Failed(msg) => {
+                self.save_note = None;
+                self.message = Some((msg, true));
+            }
+        }
+    }
+
+    /// Shows the mesh precision sheet while it is open; Save writes what it computed.
+    fn precision_sheet(&mut self, ctx: &egui::Context) {
+        let Some(sheet) = &mut self.sheet else { return };
+        match sheet.show(ctx) {
+            precision::Outcome::Open => {}
+            precision::Outcome::Cancel => {
+                self.sheet = None;
+                self.message = Some(("Save cancelled".into(), false));
+            }
+            precision::Outcome::Save(done, choice) => {
+                let target = sheet.target.clone();
+                self.sheet = None;
+                self.mesh_precision = choice;
+                self.write_export(target, done.out, &done.clashes);
+            }
         }
     }
 
@@ -746,8 +886,10 @@ impl App {
         for (&r, original) in scene.roots.iter().zip(&self.original_roots) {
             scene.nodes[r as usize].transform = *original;
         }
+        self.orient_up = None;
         if let scene_tree::Orient::Up(up) = o {
             scene.reorient(up);
+            self.orient_up = Some(up);
         }
         ViewportRenderer::set_scene(&self.render_state, scene, &self.textures, self.colors.model);
         self.nav.set_scene(scene);
@@ -838,6 +980,7 @@ impl eframe::App for App {
         eframe::set_value(storage, STATS_KEY, &self.stats);
         eframe::set_value(storage, panels::LAYOUT_KEY, &self.layout);
         eframe::set_value(storage, RECENT_KEY, &self.recent);
+        eframe::set_value(storage, precision::KEY, &self.mesh_precision);
         if let Ok(host) = &self.host {
             let disabled: Vec<&String> = host
                 .plugins()
@@ -887,6 +1030,7 @@ impl eframe::App for App {
             &ctx,
             view.center_bottom() - egui::vec2(0.0, number("space.4")),
         );
+        self.precision_sheet(&ctx);
         let (live, connected) = (self.nav.cap_live, self.nav.cap_connected());
         settings::window(
             &ctx,
@@ -941,5 +1085,39 @@ mod save_tests {
         assert!(has_stl(&host));
         host.set_enabled("net.martinmajewski.vitrine.stl", false);
         assert!(!has_stl(&host));
+    }
+
+    #[test]
+    fn step_keeps_its_file_and_save_as_offers_it_first() {
+        let host = PluginHost::with_builtins().expect("built-in plug-ins compile");
+        let bytes = b"ISO-10303-21;".to_vec();
+        // STEP has no writer: its file is kept and offered as "STEP (original)".
+        let o = keep_original(&host, Path::new("/x/part.STP"), bytes.clone()).expect("kept");
+        assert_eq!(*o.bytes, bytes);
+        let formats = save_formats(&host, Some(&o));
+        assert_eq!(formats[0].0, "STEP (original)");
+        assert_eq!(formats[0].1, ["step", "stp"]);
+        assert!(formats[1..].iter().all(|(n, _)| !n.contains("original")));
+        // A format a plug-in writes keeps nothing and offers no original.
+        assert!(keep_original(&host, Path::new("/x/part.stl"), bytes).is_none());
+        assert!(
+            save_formats(&host, None)
+                .iter()
+                .all(|(n, _)| !n.contains("original"))
+        );
+    }
+
+    #[test]
+    fn mesh_precision_survives_storage() {
+        let choice = precision::Choice {
+            preset: precision::Preset::Custom,
+            deviation_mm: 0.02,
+            angle_deg: 7.5,
+        };
+        let text = serde_json::to_string(&choice).unwrap();
+        assert_eq!(
+            serde_json::from_str::<precision::Choice>(&text).unwrap(),
+            choice
+        );
     }
 }
