@@ -33,7 +33,7 @@ const PRESETS: [(Preset, &str); 4] = [
     (Preset::Flat, "Flat"),
 ];
 const MODES: [(Mode, &str); 3] = [
-    (Mode::Orbit, "Orbit"),
+    (Mode::Orbit, "Free"),
     (Mode::Turntable, "Turntable"),
     (Mode::Game, "Game"),
 ];

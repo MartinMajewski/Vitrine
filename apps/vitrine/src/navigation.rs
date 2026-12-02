@@ -541,7 +541,7 @@ impl Navigation {
                     .show(ui, |ui| {
                         ui.horizontal(|ui| {
                             for (mode, label, key) in [
-                                (Mode::Orbit, "Orbit", "1"),
+                                (Mode::Orbit, "Free", "1"),
                                 (Mode::Turntable, "Turntable", "2"),
                                 (Mode::Game, "Game", "3"),
                             ] {
