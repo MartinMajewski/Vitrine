@@ -1,0 +1,17 @@
+[package]
+name = "vitrine-meshy"
+description = "Meshy account access: list finished models, download files, keep the API key in the Keychain"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+serde_json.workspace = true
+# Blocking HTTPS fits the app's thread + channel jobs; no async runtime needed.
+ureq = { version = "3", default-features = false, features = ["rustls"] }
+
+[target.'cfg(target_os = "macos")'.dependencies]
+security-framework = "3"

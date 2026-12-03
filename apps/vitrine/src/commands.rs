@@ -26,6 +26,8 @@ pub enum Action {
     ToggleSky,
     ScenePanel,
     PropertiesPanel,
+    /// Show or hide the Meshy library overlay (029).
+    MeshyPanel,
     ToggleRibbon,
     Statistics,
     Shortcuts,

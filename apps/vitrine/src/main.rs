@@ -13,6 +13,7 @@ mod gamepad;
 mod look;
 #[cfg(target_os = "macos")]
 mod menu;
+mod meshy_panel;
 mod navigation;
 #[cfg(target_os = "macos")]
 mod open_documents;
@@ -103,6 +104,9 @@ struct App {
     nav: Navigation,
     settings_open: bool,
     show_shortcuts: bool,
+    /// Meshy library overlay shown (029).
+    meshy_open: bool,
+    meshy: meshy_panel::Panel,
     /// Ribbon and side panels expanded, ribbon tab.
     layout: panels::Layout,
     /// Ground grid lines shown (Display › Grid).
@@ -187,6 +191,34 @@ fn keep_original(host: &PluginHost, path: &Path, bytes: Vec<u8>) -> Option<Origi
     })
 }
 
+/// Reads and imports a model file (the body of an open job).
+fn load(host: &PluginHost, path: PathBuf) -> Done {
+    match std::fs::read(&path) {
+        Err(e) => Done::Failed(format!("Can't read {}: {e}", file_name(&path))),
+        Ok(bytes) => match host.import_with(
+            &bytes,
+            &file_name(&path),
+            path.parent(),
+            vitrine_plugin_host::Precision::NORMAL,
+        ) {
+            Ok((scene, warnings)) => {
+                let textures = vitrine_render::decode_textures(&scene);
+                let original = keep_original(host, &path, bytes);
+                Done::Loaded(Box::new(scene), path, textures, original, warnings)
+            }
+            Err(e) => Done::Failed(e),
+        },
+    }
+}
+
+/// The recent list after opening `path`; downloaded Meshy models are not listed (029).
+fn remember(recent: &[PathBuf], path: &Path) -> Vec<PathBuf> {
+    if meshy_panel::is_download(path) {
+        return recent.to_vec();
+    }
+    menu::push_recent(recent, path, Path::exists)
+}
+
 fn file_name(path: &Path) -> String {
     path.file_name().map_or_else(
         || path.display().to_string(),
@@ -216,6 +248,8 @@ impl App {
             nav: Navigation::new(),
             settings_open: false,
             show_shortcuts: false,
+            meshy_open: false,
+            meshy: meshy_panel::Panel::default(),
             layout: panels::Layout::load(cc.storage),
             show_grid: true,
             recent: Vec::new(),
@@ -285,6 +319,8 @@ impl App {
                 host.set_enabled(id, false);
             }
         }
+        // Downloads left by a run that crashed or was force-quit (029).
+        meshy_panel::sweep_stale(&std::env::temp_dir(), meshy_panel::process_alive);
         if let Some(path) = std::env::args_os().nth(1) {
             app.open(path.into());
         }
@@ -316,25 +352,45 @@ impl App {
         let name = file_name(&path);
         let (tx, rx) = channel();
         std::thread::spawn(move || {
-            let done = match std::fs::read(&path) {
-                Err(e) => Done::Failed(format!("Can't read {}: {e}", file_name(&path))),
-                Ok(bytes) => match host.import_with(
-                    &bytes,
-                    &file_name(&path),
-                    path.parent(),
-                    vitrine_plugin_host::Precision::NORMAL,
-                ) {
-                    Ok((scene, warnings)) => {
-                        let textures = vitrine_render::decode_textures(&scene);
-                        let original = keep_original(&host, &path, bytes);
-                        Done::Loaded(Box::new(scene), path, textures, original, warnings)
-                    }
-                    Err(e) => Done::Failed(e),
-                },
-            };
-            let _ = tx.send(done);
+            let _ = tx.send(load(&host, path));
         });
         self.job = Some((format!("Opening {name}…"), rx));
+    }
+
+    /// Downloads a Meshy model into this run's folder and opens it like a local file (029).
+    fn show_meshy(&mut self, item: vitrine_meshy::Item) {
+        if self.job.is_some() {
+            self.message = Some((
+                "Wait for the current job to finish, then choose Show in Vitrine again.".into(),
+                true,
+            ));
+            return;
+        }
+        let (Ok(host), Some(client), Some(url)) =
+            (self.host.clone(), self.meshy.client(), item.glb_url.clone())
+        else {
+            return;
+        };
+        let path = meshy_panel::download_path(&item);
+        let (tx, rx) = channel();
+        std::thread::spawn(move || {
+            // Downloaded earlier in this run: open the copy.
+            let fetched = if path.exists() {
+                Ok(())
+            } else {
+                client
+                    .fetch(&url)
+                    .map_err(|e| e.to_string())
+                    .and_then(|bytes| {
+                        let dir = path.parent().expect("download path has a folder");
+                        std::fs::create_dir_all(dir)
+                            .and_then(|()| std::fs::write(&path, bytes))
+                            .map_err(|e| format!("Can't store the download: {e}"))
+                    })
+            };
+            let _ = tx.send(fetched.map_or_else(Done::Failed, |()| load(&host, path)));
+        });
+        self.job = Some((format!("Downloading {}…", item.title), rx));
     }
 
     /// Writes the open model back to its own file, in its own format; Save As when that
@@ -344,7 +400,10 @@ impl App {
             return;
         };
         let path = path.clone();
-        if self
+        // A Meshy download is a temporary copy: never written over silently.
+        if meshy_panel::is_download(&path) {
+            self.save_as();
+        } else if self
             .original
             .as_ref()
             .is_some_and(|o| writable(&path, &o.exts))
@@ -412,7 +471,7 @@ impl App {
             path.file_stem()
                 .map_or("model".into(), |s| s.to_string_lossy()),
         );
-        if let Some(dir) = path.parent() {
+        if let Some(dir) = path.parent().filter(|_| !meshy_panel::is_download(path)) {
             dialog = dialog.set_directory(dir);
         }
         for (name, exts) in save_formats(host, self.original.as_ref()) {
@@ -508,7 +567,7 @@ impl App {
             Done::Loaded(scene, path, textures, original, warnings) => {
                 self.original = original;
                 self.orient_up = None;
-                self.recent = menu::push_recent(&self.recent, &path, Path::exists);
+                self.recent = remember(&self.recent, &path);
                 ViewportRenderer::set_scene(
                     &self.render_state,
                     &scene,
@@ -820,6 +879,7 @@ impl App {
                             panels::Tab::View => "View",
                             panels::Tab::Display => "Display",
                             panels::Tab::Lighting => "Lighting",
+                            panels::Tab::Online => "Online",
                         }));
                         look::details(
                             ui,
@@ -939,6 +999,7 @@ impl App {
             A::Lighting(p) => self.lighting = vitrine_render::Lighting::preset(p),
             A::ScenePanel => self.layout.left = !self.layout.left,
             A::PropertiesPanel => self.layout.right = !self.layout.right,
+            A::MeshyPanel => self.meshy_open = !self.meshy_open,
             A::Statistics => self.stats = !self.stats,
             A::Shortcuts => {
                 self.settings_open = true;
@@ -973,6 +1034,7 @@ impl App {
 impl eframe::App for App {
     fn on_exit(&mut self) {
         navigation::shutdown_space_mouse();
+        let _ = std::fs::remove_dir_all(meshy_panel::download_dir());
     }
 
     fn save(&mut self, storage: &mut dyn eframe::Storage) {
@@ -1003,6 +1065,7 @@ impl eframe::App for App {
             lighting: &self.lighting,
             show_grid: self.show_grid,
             stats: self.stats,
+            meshy: self.meshy_open,
         };
         let actions = egui::Panel::top("ribbon")
             .resizable(false)
@@ -1031,6 +1094,14 @@ impl eframe::App for App {
             view.center_bottom() - egui::vec2(0.0, number("space.4")),
         );
         self.precision_sheet(&ctx);
+        for event in self.meshy.show(&ctx, &mut self.meshy_open, view) {
+            match event {
+                meshy_panel::Event::Show(item) => self.show_meshy(item),
+                meshy_panel::Event::LoggedOut => {
+                    let _ = std::fs::remove_dir_all(meshy_panel::download_dir());
+                }
+            }
+        }
         let (live, connected) = (self.nav.cap_live, self.nav.cap_connected());
         settings::window(
             &ctx,
@@ -1056,6 +1127,7 @@ impl eframe::App for App {
                 preset: self.lighting.preset,
                 scene_panel: self.layout.left,
                 properties_panel: self.layout.right,
+                meshy_panel: self.meshy_open,
                 stats: self.stats,
             });
         }
@@ -1105,6 +1177,19 @@ mod save_tests {
                 .iter()
                 .all(|(n, _)| !n.contains("original"))
         );
+    }
+
+    #[test]
+    fn meshy_downloads_stay_out_of_recent() {
+        let dir = std::env::temp_dir().join(format!("vitrine-recent-test-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let local = dir.join("local.stl");
+        std::fs::write(&local, b"x").unwrap();
+        let download = meshy_panel::download_dir().join("id").join("car.glb");
+        let recent = remember(&[], &local);
+        assert_eq!(recent, std::slice::from_ref(&local));
+        assert_eq!(remember(&recent, &download), recent);
+        std::fs::remove_dir_all(&dir).unwrap();
     }
 
     #[test]

@@ -23,6 +23,7 @@ pub struct State {
     pub preset: Preset,
     pub scene_panel: bool,
     pub properties_panel: bool,
+    pub meshy_panel: bool,
     pub stats: bool,
 }
 
@@ -55,6 +56,7 @@ pub struct Bar {
     presets: Vec<CheckMenuItem>,
     scene_panel: CheckMenuItem,
     properties_panel: CheckMenuItem,
+    meshy_panel: CheckMenuItem,
     stats: CheckMenuItem,
 }
 
@@ -137,6 +139,7 @@ impl Bar {
         }
         let scene_panel = check("panel.scene", "Scene Panel");
         let properties_panel = check("panel.look", "Properties Panel");
+        let meshy_panel = check("panel.meshy", "Meshy Library");
         let stats = check("stats", "Statistics");
         let view = Submenu::new("View", true);
         for m in &modes {
@@ -155,6 +158,7 @@ impl Bar {
             &sep(),
             &scene_panel,
             &properties_panel,
+            &meshy_panel,
             &stats,
         ])
         .expect("view menu");
@@ -196,6 +200,7 @@ impl Bar {
             presets,
             scene_panel,
             properties_panel,
+            meshy_panel,
             stats,
         };
         bar.set_recent_items(&[]);
@@ -224,6 +229,7 @@ impl Bar {
         }
         self.scene_panel.set_checked(s.scene_panel);
         self.properties_panel.set_checked(s.properties_panel);
+        self.meshy_panel.set_checked(s.meshy_panel);
         self.stats.set_checked(s.stats);
     }
 
@@ -300,6 +306,7 @@ fn fixed_action(id: &str) -> Option<Action> {
         "display.back" => Action::HideBackEdges,
         "panel.scene" => Action::ScenePanel,
         "panel.look" => Action::PropertiesPanel,
+        "panel.meshy" => Action::MeshyPanel,
         "stats" => Action::Statistics,
         "shortcuts" => Action::Shortcuts,
         _ => return None,

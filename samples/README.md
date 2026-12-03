@@ -30,6 +30,7 @@ Test models used while building Vitrine. Open them with ⌘O or drag them onto t
 | `step/freeform.step` | STEP | Loft from a Ø50 circle to an offset 40×30 rectangle: 6 B-spline surfaces, for the deviation limit |
 | `step/truncated.step` | broken STEP | First half of `bracket.step`; must give an error, not a crash |
 | `Meshy_AI_Mario_Kart_Go_Kart_20261130_texture_obj/` | OBJ + MTL + PNG | Large Meshy texture model (~80 MB OBJ) for load-time and memory tests. **Local only**: git-ignored, not in the repo; keep the three files together |
+| `meshy-go-kart.glb` | GLB (2.3 MB) | Small textured Meshy model (meshy-6-lite, ~10k faces), made through the API for the 029 gallery test; the same model appears in Vitrine's Meshy Library |
 
 The originals the tests use live in `crates/plugin-host/tests/fixtures/`; these are copies, so editing them doesn't change the tests.
  live in `crates/plugin-host/tests/fixtures/`; these are copies, so editing them doesn't change the tests.

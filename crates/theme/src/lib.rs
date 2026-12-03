@@ -122,6 +122,7 @@ pub mod icons {
     pub const CIRCLE_DASHED: &str = "\u{e602}";
     pub const CUBE_FOCUS: &str = "\u{ed0a}";
     pub const SLIDERS: &str = "\u{e432}";
+    pub const X: &str = "\u{e4f6}";
 }
 
 /// Arial from the system (the brand font), egui's defaults, then Phosphor icons as fallbacks.
