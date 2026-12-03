@@ -57,3 +57,8 @@ assets/design-tokens.json     # tokens only if missing
 ## Complexity Tracking
 
 None.
+
+## UI decision (T009, owner, 2026-12-03)
+
+- Ribbon: a new fourth tab "Online" holds the "Online Services" group with the Meshy button (monochrome mark).
+- Gallery: overlay anchored at the viewport's top-left under the ribbon, about 420 pt wide, full height to the status bar, 3 columns of square cards with a one-line caption and a hover outline.

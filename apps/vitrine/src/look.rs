@@ -43,6 +43,9 @@ pub fn details(
         Tab::View => {
             ui.checkbox(stats, "Show statistics in the status bar");
         }
+        Tab::Online => {
+            ui.label(RichText::new("No options for online services.").color(color("core.muted")));
+        }
     }
 }
 

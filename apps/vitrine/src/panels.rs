@@ -13,6 +13,8 @@ pub enum Tab {
     Display,
     #[default]
     Lighting,
+    /// Online services: the Meshy library (029).
+    Online,
 }
 
 /// Which parts of the layout are expanded, and the ribbon's tab; saved between launches.
@@ -83,6 +85,7 @@ mod tests {
             lighting: &lighting,
             show_grid: true,
             stats: false,
+            meshy: false,
         };
         let mut view = egui::Rect::NOTHING;
         let mut panels = Vec::new();

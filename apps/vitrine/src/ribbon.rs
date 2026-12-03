@@ -32,13 +32,19 @@ pub struct State<'a> {
     pub lighting: &'a Lighting,
     pub show_grid: bool,
     pub stats: bool,
+    pub meshy: bool,
 }
 
-const TABS: [(Tab, &str); 3] = [
+const TABS: [(Tab, &str); 4] = [
     (Tab::View, "View"),
     (Tab::Display, "Display"),
     (Tab::Lighting, "Lighting"),
+    (Tab::Online, "Online"),
 ];
+
+/// The Meshy button's icon: [`draw_button`] draws a mark in its place (the icon font has none;
+/// no official artwork is shipped, 029). Menus fall back to the letter.
+pub const MESHY_MARK: &str = "M";
 
 fn button(icon: &'static str, label: &'static str, action: Action, selected: bool) -> Button {
     Button {
@@ -179,6 +185,10 @@ pub fn groups(tab: Tab, s: &State) -> Vec<Group> {
                 },
             ]
         }
+        Tab::Online => vec![Group {
+            name: "Online Services",
+            buttons: vec![button(MESHY_MARK, "Meshy", Action::MeshyPanel, s.meshy)],
+        }],
     }
 }
 
@@ -215,13 +225,18 @@ fn draw_button(ui: &mut egui::Ui, b: &Button, width: f32) -> bool {
             }),
         );
     }
-    painter.text(
-        rect.center_top() + vec2(0., 17.),
-        Align2::CENTER_CENTER,
-        b.icon,
-        FontId::proportional(number("typography.size.xl")),
-        ink,
-    );
+    let icon_at = rect.center_top() + vec2(0., 17.);
+    if b.icon == MESHY_MARK {
+        meshy_mark(&painter, icon_at, number("typography.size.xl"), ink);
+    } else {
+        painter.text(
+            icon_at,
+            Align2::CENTER_CENTER,
+            b.icon,
+            FontId::proportional(number("typography.size.xl")),
+            ink,
+        );
+    }
     let lines = layout::button_lines(
         &painter,
         b.label,
@@ -242,6 +257,18 @@ fn draw_button(ui: &mut egui::Ui, b: &Button, width: f32) -> bool {
         ink,
     );
     response.clicked()
+}
+
+/// A simple monochrome mark for Meshy: two peaks over a base line, `size` points wide.
+fn meshy_mark(painter: &egui::Painter, center: egui::Pos2, size: f32, ink: egui::Color32) {
+    let (w, h) = (size * 0.5, size * 0.38);
+    let p = |x: f32, y: f32| center + vec2(x * w, y * h);
+    let stroke = Stroke::new((size / 12.).max(1.5), ink);
+    painter.line(
+        vec![p(-1., 1.), p(-0.5, -1.), p(0., 0.2), p(0.5, -1.), p(1., 1.)],
+        stroke,
+    );
+    painter.line_segment([p(-1.15, 1.), p(1.15, 1.)], stroke);
 }
 
 /// Menu entries for buttons that don't fit.
@@ -375,6 +402,7 @@ mod tests {
             lighting: l,
             show_grid: true,
             stats: false,
+            meshy: false,
         }
     }
 
@@ -403,6 +431,7 @@ mod tests {
         for a in [Action::ToggleShadows, Action::ToggleAo, Action::ToggleSky] {
             assert!(light.contains(&a));
         }
+        assert_eq!(actions(Tab::Online), [Action::MeshyPanel]);
         // The active preset is marked.
         let studio = groups(Tab::Lighting, &s).remove(0).buttons.remove(0);
         assert!(studio.selected);
