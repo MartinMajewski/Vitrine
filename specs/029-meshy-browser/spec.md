@@ -97,6 +97,9 @@ Clicking a card opens a context menu with "Show in Vitrine". Choosing it downloa
 - **FR-011**: Save on a downloaded model MUST go to Save As; downloaded copies MUST NOT be listed in Recent.
 - **FR-012**: Network work MUST NOT block the UI; failures MUST show plain-language messages.
 - **FR-013**: All colours and sizes MUST come from the design tokens.
+- **FR-014**: The library MUST load in pages: the first page appears quickly and further pages load as the owner scrolls to the end.
+- **FR-015**: Downloaded model files MUST be deleted when Vitrine quits and on Log out; files left by a crash MUST be removed at the next launch.
+- **FR-016**: The ribbon button MUST use a simple monochrome mark in theme colours, not official Meshy artwork.
 
 ### Key Entities
 
