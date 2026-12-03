@@ -19,9 +19,9 @@ US1 (message) and US2 (job) are the same priority rule in one function, so they 
 **Goal**: The status bar's left text shows the running job (spinner + text), else the last message (danger colour if an error, muted if a note), else the model info.
 **Independent Test**: Collapse the Scene tree panel, open `model.xyz` → error in the status bar; open a large model → spinner and "Opening …" in the status bar.
 
-- [ ] T001 [US1] Add a unit test `status_left_prefers_job_then_message_then_model` in the `tests` module of apps/vitrine/src/main.rs: job text wins over a message; a message (error or note, with its flag) wins over model info; with neither, the model info is returned unchanged.
-- [ ] T002 [US1] In apps/vitrine/src/main.rs, add a free function `status_left(job: Option<&str>, message: Option<&(String, bool)>, model: String) -> (String, Option<bool>)` (`Some(true)` = error, `Some(false)` = note/job, `None` = model info) and use it from `App::status_text` with `self.job` text and `self.message`; also return whether a job runs.
-- [ ] T003 [US2] In the status bar in apps/vitrine/src/main.rs (`egui::Panel::bottom("status-bar")`), draw an egui `Spinner` sized `typography.size.xs` before the text while a job runs; colour error text with `color("semantic.danger")`, keep notes and model info muted; make the left label `.truncate()` so the right-hand frame time keeps its place.
+- [X] T001 [US1] Add a unit test `status_left_prefers_job_then_message_then_model` in the `tests` module of apps/vitrine/src/main.rs: job text wins over a message; a message (error or note, with its flag) wins over model info; with neither, the model info is returned unchanged.
+- [X] T002 [US1] In apps/vitrine/src/main.rs, add a free function `status_left(job: Option<&str>, message: Option<&(String, bool)>, model: String) -> (String, bool)` (true = error) and use it from `App::status_text` with `self.job` text and `self.message`; also return whether a job runs.
+- [X] T003 [US2] In the status bar in apps/vitrine/src/main.rs (`egui::Panel::bottom("status-bar")`), draw an egui `Spinner` sized `typography.size.xs` before the text while a job runs; colour error text with `color("semantic.danger")`, keep notes and model info muted; make the left label `.truncate()` so the right-hand frame time keeps its place.
 
 **Checkpoint**: Status bar feedback works with the Scene tree panel collapsed.
 
