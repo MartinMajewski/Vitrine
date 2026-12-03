@@ -30,8 +30,8 @@ US1 (message) and US2 (job) are the same priority rule in one function, so they 
 **Goal**: Opening a file whose only plug-in is turned off reads "The {name} plug-in is turned off — turn it on in Settings › Plug-ins" (contracts/messages.md).
 **Independent Test**: Turn STL off, open an `.stl` file, read the message.
 
-- [ ] T004 [P] [US3] Add test `turned_off_plugin_is_named` in crates/plugin-host/tests/stl.rs: with `net.martinmajewski.vitrine.stl` disabled via `set_enabled(id, false)`, importing `cube-ascii.stl` returns exactly `The STL plug-in is turned off — turn it on in Settings › Plug-ins`; the existing `unknown_extension` test keeps `No plug-in opens .xyz files`.
-- [ ] T005 [US3] In `PluginHost::import_with` in crates/plugin-host/src/lib.rs, when `for_extension` finds no enabled importer, look for a turned-off plug-in with `can_import` that claims the extension (lowercased) and return the new message with its `info.name`; otherwise keep `No plug-in opens .{ext} files`.
+- [X] T004 [P] [US3] Add test `turned_off_plugin_is_named` in crates/plugin-host/tests/stl.rs: with `net.martinmajewski.vitrine.stl` disabled via `set_enabled(id, false)`, importing `cube-ascii.stl` returns exactly `The STL plug-in is turned off — turn it on in Settings › Plug-ins`; the existing `unknown_extension` test keeps `No plug-in opens .xyz files`.
+- [X] T005 [US3] In `PluginHost::import_with` in crates/plugin-host/src/lib.rs, when `for_extension` finds no enabled importer, look for a turned-off plug-in with `can_import` that claims the extension (lowercased) and return the new message with its `info.name`; otherwise keep `No plug-in opens .{ext} files`.
 
 **Checkpoint**: Both stories work independently.
 

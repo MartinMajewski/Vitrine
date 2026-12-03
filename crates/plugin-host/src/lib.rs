@@ -297,6 +297,23 @@ impl PluginHost {
             })
     }
 
+    /// Why no plug-in opens `.ext`: one that claims it is turned off (030), or none claims it.
+    fn no_importer(&self, ext: &str) -> String {
+        let lower = ext.to_ascii_lowercase();
+        self.plugins
+            .iter()
+            .find(|p| p.info.can_import && p.info.extensions.contains(&lower))
+            .map_or_else(
+                || format!("No plug-in opens .{ext} files"),
+                |p| {
+                    format!(
+                        "The {} plug-in is turned off — turn it on in Settings › Plug-ins",
+                        p.info.name
+                    )
+                },
+            )
+    }
+
     /// Imports a file's bytes with the plug-in that claims its extension. The result is validated.
     /// `base_dir` is the file's folder; the plug-in may read files inside it (MTL, textures, buffers).
     pub fn import(
@@ -323,7 +340,7 @@ impl PluginHost {
             .unwrap_or_default();
         let plugin = self
             .for_extension(ext, false)
-            .ok_or_else(|| format!("No plug-in opens .{ext} files"))?;
+            .ok_or_else(|| self.no_importer(ext))?;
         let (mut store, instance) = self.instantiate(&plugin.component, base_dir, precision)?;
         let scene = instance
             .call_import_scene(&mut store, bytes, file_name)
