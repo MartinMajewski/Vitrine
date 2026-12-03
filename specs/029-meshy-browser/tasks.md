@@ -56,6 +56,11 @@ Format: `- [ ] ID [P] [Story] description with path`
 - [X] T021 Run `cargo fmt --all`, `cargo clippy --workspace --all-targets -- -D warnings`, `cargo test --workspace`; `git grep msy_` finds no key.
 - [ ] T022 Build `scripts/bundle.sh`, run the quickstart steps against `open dist/Vitrine.app`, update `NOTICE`/docs for the new dependencies, record the build in HANDOFF.md, then give the owner the path and wait for approval (rules 3, 10, 11).
 
+## Phase 7: Owner feedback on build 220–221
+
+- [X] T023 [US1] Eye toggle beside the key field shows or hides the key, in `apps/vitrine/src/meshy_panel.rs`.
+- [X] T024 [US1] Right-click on the key field offers Paste (system clipboard), in `apps/vitrine/src/meshy_panel.rs`.
+
 ## Dependencies
 Setup → Foundational → US1 → US2 → US3 → Polish (US2/US3 build on the panel from US1). Parallel: T003–T006; T012 with T011 follow-up; T015 with T014; T020 with T019.
 

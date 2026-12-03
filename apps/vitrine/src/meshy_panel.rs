@@ -52,6 +52,8 @@ enum Msg {
 pub struct Panel {
     pub session: Session,
     key_input: String,
+    /// The key field shows its text (eye toggle).
+    show_key: bool,
     pub error: Option<String>,
     client: Option<Arc<Client>>,
     pub items: Vec<Item>,
@@ -73,6 +75,7 @@ impl Default for Panel {
         Self {
             session: Session::LoggedOut,
             key_input: String::new(),
+            show_key: false,
             error: None,
             client: None,
             items: Vec::new(),
@@ -304,13 +307,34 @@ impl Panel {
         ui.add_space(number("space.3"));
         ui.label("Log in with a Meshy API key. Create one on the Meshy dashboard.");
         ui.add_space(number("space.3"));
-        let field = ui.add_enabled(
-            !busy,
-            egui::TextEdit::singleline(&mut self.key_input)
-                .password(true)
-                .hint_text("msy_…")
-                .desired_width(f32::INFINITY),
-        );
+        let field = ui
+            .with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                let (icon, tip) = if self.show_key {
+                    (icons::EYE_SLASH, "Hide the key")
+                } else {
+                    (icons::EYE, "Show the key")
+                };
+                if ui.button(icon).on_hover_text(tip).clicked() {
+                    self.show_key = !self.show_key;
+                }
+                ui.add_enabled(
+                    !busy,
+                    egui::TextEdit::singleline(&mut self.key_input)
+                        .password(!self.show_key)
+                        .hint_text("msy_…")
+                        .desired_width(f32::INFINITY),
+                )
+            })
+            .inner;
+        field.context_menu(|ui| {
+            if ui.button("Paste").clicked() {
+                // The focused field receives the system clipboard on the next frame.
+                field.request_focus();
+                ui.ctx()
+                    .send_viewport_cmd(egui::ViewportCommand::RequestPaste);
+                ui.close();
+            }
+        });
         let enter = field.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter));
         ui.horizontal(|ui| {
             let can = !busy && !self.key_input.trim().is_empty();
