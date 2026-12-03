@@ -362,13 +362,27 @@ pub fn show(ui: &mut egui::Ui, layout: &mut Layout, s: &State) -> Vec<Action> {
                         });
                     }
                 });
+                let name = g.name.to_uppercase();
+                // A group is at least as wide as its name ("ONLINE SERVICES" over one button).
+                let name_width = painter
+                    .layout_no_wrap(
+                        name.clone(),
+                        FontId::proportional(label_size()),
+                        color("core.muted"),
+                    )
+                    .size()
+                    .x;
                 ui.add_sized(
-                    [ui.min_rect().width(), layout::SECTION_HEIGHT],
+                    [
+                        ui.min_rect().width().max(name_width),
+                        layout::SECTION_HEIGHT,
+                    ],
                     egui::Label::new(
-                        egui::RichText::new(g.name.to_uppercase())
+                        egui::RichText::new(name)
                             .size(label_size())
                             .color(color("core.muted")),
-                    ),
+                    )
+                    .wrap_mode(egui::TextWrapMode::Extend),
                 );
             });
             let x = ui.cursor().left();

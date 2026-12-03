@@ -319,7 +319,10 @@ impl Panel {
                 self.verify(key, true);
             }
             if ui.button("Open Meshy dashboard").clicked() {
-                ui.ctx().open_url(egui::OpenUrl::new_tab(DASHBOARD));
+                // eframe is built without its `links` feature, so `ctx.open_url` does nothing.
+                let _ = std::process::Command::new("/usr/bin/open")
+                    .arg(DASHBOARD)
+                    .spawn();
             }
             if busy {
                 ui.spinner();
