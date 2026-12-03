@@ -53,7 +53,7 @@ Format: `- [ ] ID [P] [Story] description with path`
 ## Phase 6: Polish
 
 - [X] T020 [P] Add the Meshy panel toggle to the macOS View menu in `apps/vitrine/src/menu.rs` if other panels are listed there.
-- [ ] T021 Run `cargo fmt --all`, `cargo clippy --workspace --all-targets -- -D warnings`, `cargo test --workspace`; `git grep msy_` finds no key.
+- [X] T021 Run `cargo fmt --all`, `cargo clippy --workspace --all-targets -- -D warnings`, `cargo test --workspace`; `git grep msy_` finds no key.
 - [ ] T022 Build `scripts/bundle.sh`, run the quickstart steps against `open dist/Vitrine.app`, update `NOTICE`/docs for the new dependencies, record the build in HANDOFF.md, then give the owner the path and wait for approval (rules 3, 10, 11).
 
 ## Dependencies
