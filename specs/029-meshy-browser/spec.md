@@ -8,6 +8,14 @@
 
 **Input**: User description: "Meshy library gallery: a floating overlay panel under the ribbon, opened from a new ribbon group "Online Services" with a Meshy-logo button. Login with a Meshy API key (kept in the macOS Keychain) plus an "Open Meshy dashboard" button. Logged in: scrollable grid of square cards for every finished model in the account, newest first, thumbnail with name/prompt caption. Click a card → context menu "Show in Vitrine" → model downloads and opens like a local file. Refresh and Log out. Downloads are never silently overwritten by Save and do not appear in Recent."
 
+## Clarifications
+
+### Session 2026-12-03
+
+- Q: Where does the ribbon button's Meshy logo come from? → A: A simple monochrome mark drawn for Vitrine in theme colours (no official artwork shipped); swappable later.
+- Q: How many models load for a very large library? → A: First page quickly, further pages as the owner scrolls to the end.
+- Q: What happens to downloaded files after quit? → A: They are deleted when Vitrine quits.
+
 ## User Scenarios & Testing *(mandatory)*
 
 ### User Story 1 - Log in to Meshy (Priority: P1)
@@ -66,7 +74,7 @@ Clicking a card opens a context menu with "Show in Vitrine". Choosing it downloa
 
 - No internet, Meshy unreachable, or the key later revoked: a plain-language message with the form or a Retry offered; the app never crashes or hangs.
 - A model has no downloadable GLB or its link has expired: the card's action reports this clearly; Refresh obtains fresh links.
-- Very large libraries: the grid stays responsive; pictures load only as cards become visible.
+- Very large libraries: only the first page loads at once; more pages load on scroll and pictures load only as cards become visible.
 - A card has no picture: a neutral placeholder is shown.
 - The panel is closed while loading: loading finishes quietly; reopening shows the current state.
 - The key must never appear in logs, the repository, or the UI after entry (masked field).
@@ -87,6 +95,9 @@ Clicking a card opens a context menu with "Show in Vitrine". Choosing it downloa
 - **FR-010**: "Show in Vitrine" MUST download the model and open it through the normal open path, so it behaves like a local file for viewing, Save, Save As and export.
 - **FR-011**: Save on a downloaded model MUST go to Save As; downloaded copies MUST NOT be listed in Recent.
 - **FR-012**: Network work MUST NOT block the UI; failures MUST show plain-language messages.
+- **FR-014**: The library MUST load in pages: the first page appears quickly and further pages load as the owner scrolls to the end.
+- **FR-015**: Downloaded model files MUST be deleted when Vitrine quits; Log out MUST also delete them.
+- **FR-016**: The ribbon button MUST use a simple monochrome mark in theme colours, not official Meshy artwork.
 - **FR-013**: All colours and sizes MUST come from the design tokens.
 
 ### Key Entities
@@ -111,5 +122,5 @@ Clicking a card opens a context menu with "Show in Vitrine". Choosing it downloa
 - GLB is the download format; Vitrine already imports it.
 - Only finished models are shown; deleting or generating models is out of scope.
 - Meshy download links expire after a few days, so the list is fetched fresh on each Refresh/login.
-- The Meshy logo is used only to identify the service button.
+- A Vitrine-drawn mark identifies the Meshy button; official artwork is not shipped.
 - macOS only, as with the rest of Vitrine.
