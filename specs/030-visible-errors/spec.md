@@ -5,6 +5,12 @@
 **Status**: Draft
 **Input**: User description: "Show open/import errors where the user can see them. Today, when opening a model fails (for example \"No plug-in opens .stl files\" because the STL plug-in is switched off in Settings → Plug-ins), the error and the \"Opening…\" spinner are drawn only inside the Scene tree side panel. When that panel is collapsed the user sees nothing. Make job progress and the last message also appear in the bottom status bar. For a format whose plug-in is switched off, say so and point to Settings → Plug-ins. Keep it small: no new windows or toasts."
 
+## Clarifications
+
+### Session 2026-12-04
+
+- Q: Where should open progress and errors appear in the bottom status bar? → A: They replace the left-hand text (model name and statistics) while a job runs or a message is shown; the frame time stays on the right.
+
 ## User Scenarios & Testing *(mandatory)*
 
 ### User Story 1 - See why a file did not open (Priority: P1)
@@ -62,8 +68,8 @@ The owner opens a file whose format belongs to a plug-in that is turned off in S
 
 ### Functional Requirements
 
-- **FR-001**: The status bar MUST show the current job (spinner and its text) whenever a job runs, whether or not the Scene tree panel is open.
-- **FR-002**: When no job runs, the status bar MUST show the last message, in the danger colour for errors and muted for notes.
+- **FR-001**: The status bar MUST show the current job (spinner and its text) whenever a job runs, whether or not the Scene tree panel is open, in place of the left-hand model text; the frame time stays on the right.
+- **FR-002**: When no job runs, the status bar MUST show the last message in place of the left-hand model text, in the danger colour for errors and muted for notes.
 - **FR-003**: The status bar MUST keep showing the model name and statistics when there is no job and no message, as today.
 - **FR-004**: The Scene tree panel MUST keep showing jobs and messages as today.
 - **FR-005**: When a file's extension is claimed only by plug-ins that are turned off, the error MUST name the plug-in and point to Settings › Plug-ins.
