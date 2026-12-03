@@ -17,7 +17,7 @@ vitrine-physics = { path = "crates/physics" }
 vitrine-3dx-client = { path = "crates/threedx-client" }
 vitrine-space-mouse = { path = "crates/space-mouse" }
 vitrine-meshy = { path = "crates/meshy" }
-eframe = { version = "0.37", default-features = false, features = ["accesskit", "default_fonts", "wgpu", "persistence"] }
+eframe = { version = "0.37", default-features = false, features = ["accesskit", "default_fonts", "wgpu", "persistence", "clipboard"] }
 egui = "0.37"
 glam = "0.30"
 bytemuck = { version = "1", features = ["derive"] }
