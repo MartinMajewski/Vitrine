@@ -1,34 +1,43 @@
 [
   {
-    "id": "018a210d-8ba4-705c-b111-1f1776f7f578",
-    "mode": "preview",
+    "id": "01a23c5a-1cc3-7357-b88b-56c07772084b",
+    "type": "text-to-3d-refine",
+    "mode": "refine",
     "name": "",
-    "art_style": "realistic",
-    "prompt": "a monster mask",
-    "negative_prompt": "",
+    "prompt": "a small cartoon go-kart",
     "status": "SUCCEEDED",
     "progress": 100,
-    "created_at": 1692771650657,
-    "started_at": 1692771667037,
-    "finished_at": 1692771669037,
-    "task_error": { "message": "" },
+    "created_at": 1796308868313,
+    "started_at": 1796308868325,
+    "finished_at": 1796308929721,
     "model_urls": {
-      "glb": "https://assets.meshy.ai/example/model.glb?Expires=1",
-      "fbx": "https://assets.meshy.ai/example/model.fbx?Expires=1",
-      "usdz": "https://assets.meshy.ai/example/model.usdz?Expires=1",
-      "obj": "https://assets.meshy.ai/example/model.obj?Expires=1",
-      "mtl": "https://assets.meshy.ai/example/model.mtl?Expires=1"
+      "glb": "https://assets.meshy.ai/fixture/model.glb",
+      "fbx": "https://assets.meshy.ai/fixture/model.fbx",
+      "usdz": "https://assets.meshy.ai/fixture/model.usdz",
+      "obj": "https://assets.meshy.ai/fixture/model.obj",
+      "mtl": "https://assets.meshy.ai/fixture/model.mtl",
+      "stl": "https://assets.meshy.ai/fixture/model.stl"
     },
-    "thumbnail_url": "https://assets.meshy.ai/example/preview.png?Expires=1",
-    "texture_urls": []
+    "thumbnail_url": "https://assets.meshy.ai/fixture/preview.png"
   },
   {
-    "id": "018a210d-8ba4-705c-b111-1f1776f7f579",
-    "prompt": "still running",
-    "status": "IN_PROGRESS",
-    "progress": 40,
-    "created_at": 1692771650000,
-    "model_urls": {},
-    "thumbnail_url": ""
+    "id": "01a23c59-12bc-76de-b73b-dfd2b7dc9ec0",
+    "type": "text-to-3d-preview",
+    "mode": "preview",
+    "name": "",
+    "prompt": "a small cartoon go-kart",
+    "status": "SUCCEEDED",
+    "progress": 100,
+    "created_at": 1796308802225,
+    "started_at": 1796308802273,
+    "finished_at": 1796308852455,
+    "model_urls": {
+      "glb": "https://assets.meshy.ai/fixture/model.glb",
+      "fbx": "https://assets.meshy.ai/fixture/model.fbx",
+      "usdz": "https://assets.meshy.ai/fixture/model.usdz",
+      "obj": "https://assets.meshy.ai/fixture/model.obj",
+      "stl": "https://assets.meshy.ai/fixture/model.stl"
+    },
+    "thumbnail_url": "https://assets.meshy.ai/fixture/preview.png"
   }
 ]
