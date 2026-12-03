@@ -307,23 +307,27 @@ impl Panel {
         ui.add_space(number("space.3"));
         ui.label("Log in with a Meshy API key. Create one on the Meshy dashboard.");
         ui.add_space(number("space.3"));
+        // One row: right-to-left alone would take the panel's whole height.
         let field = ui
-            .with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                let (icon, tip) = if self.show_key {
-                    (icons::EYE_SLASH, "Hide the key")
-                } else {
-                    (icons::EYE, "Show the key")
-                };
-                if ui.button(icon).on_hover_text(tip).clicked() {
-                    self.show_key = !self.show_key;
-                }
-                ui.add_enabled(
-                    !busy,
-                    egui::TextEdit::singleline(&mut self.key_input)
-                        .password(!self.show_key)
-                        .hint_text("msy_…")
-                        .desired_width(f32::INFINITY),
-                )
+            .horizontal(|ui| {
+                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                    let (icon, tip) = if self.show_key {
+                        (icons::EYE_SLASH, "Hide the key")
+                    } else {
+                        (icons::EYE, "Show the key")
+                    };
+                    if ui.button(icon).on_hover_text(tip).clicked() {
+                        self.show_key = !self.show_key;
+                    }
+                    ui.add_enabled(
+                        !busy,
+                        egui::TextEdit::singleline(&mut self.key_input)
+                            .password(!self.show_key)
+                            .hint_text("msy_…")
+                            .desired_width(f32::INFINITY),
+                    )
+                })
+                .inner
             })
             .inner;
         field.context_menu(|ui| {
