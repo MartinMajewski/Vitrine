@@ -121,6 +121,7 @@ Clicking a card opens a context menu with "Show in Vitrine". Choosing it downloa
 
 - The owner has a Meshy account and can create an API key on the Meshy dashboard.
 - GLB is the download format; Vitrine already imports it.
+- Only models generated through the Meshy API are listed (the API does not expose models made on meshy.ai; confirmed 2026-12-03); the empty state says so and links to meshy.ai.
 - Only finished models are shown; deleting or generating models is out of scope.
 - Meshy download links expire after a few days, so the list is fetched fresh on each Refresh/login.
 - A Vitrine-drawn mark identifies the Meshy button; official artwork is not shipped.

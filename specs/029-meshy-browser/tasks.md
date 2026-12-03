@@ -11,7 +11,7 @@ Format: `- [ ] ID [P] [Story] description with path`
 ## Phase 1: Setup
 
 - [X] T001 Create crate `crates/meshy` (`Cargo.toml`, `src/lib.rs`), add `ureq` (rustls) and `security-framework` (macOS only) and `serde_json`; add `vitrine-meshy` to workspace deps in `Cargo.toml` and to `apps/vitrine/Cargo.toml`; add `image` (png, jpeg, webp) to `apps/vitrine/Cargo.toml`.
-- [ ] T002 Re-check the real Meshy list response with the owner's API key (one call per kind, page_size 1; ask the owner via AskUserQuestion to supply the key once through the `MESHY_API_KEY` environment variable for this check only, never write it to a file, the repo or logs); save a trimmed, key-free sample as fixture `crates/meshy/tests/fixtures/text-to-3d.json`; update `specs/029-meshy-browser/research.md` R1 and `contracts/meshy-api.md` with the confirmed shape. Also confirm the "Open Meshy dashboard" URL (currently assumed `https://www.meshy.ai/settings/api`) and record it in research.md. If the owner has no models or declines, ask via AskUserQuestion whether to proceed on the documented shape and re-check after T011.
+- [X] T002 Re-check the real Meshy list response with the owner's API key (one call per kind, page_size 1; ask the owner via AskUserQuestion to supply the key once through the `MESHY_API_KEY` environment variable for this check only, never write it to a file, the repo or logs); save a trimmed, key-free sample as fixture `crates/meshy/tests/fixtures/text-to-3d.json`; update `specs/029-meshy-browser/research.md` R1 and `contracts/meshy-api.md` with the confirmed shape. Also confirm the "Open Meshy dashboard" URL (currently assumed `https://www.meshy.ai/settings/api`) and record it in research.md. If the owner has no models or declines, ask via AskUserQuestion whether to proceed on the documented shape and re-check after T011.
 
 ## Phase 2: Foundational (blocks all stories)
 
@@ -60,6 +60,7 @@ Format: `- [ ] ID [P] [Story] description with path`
 
 - [X] T023 [US1] Eye toggle beside the key field shows or hides the key, in `apps/vitrine/src/meshy_panel.rs`.
 - [X] T024 [US1] Right-click on the key field offers Paste (system clipboard), in `apps/vitrine/src/meshy_panel.rs`.
+- [X] T025 [US2] Empty state explains that only API-generated models are listed, with an "Open meshy.ai" button, in `apps/vitrine/src/meshy_panel.rs`.
 
 ## Dependencies
 Setup → Foundational → US1 → US2 → US3 → Polish (US2/US3 build on the panel from US1). Parallel: T003–T006; T012 with T011 follow-up; T015 with T014; T020 with T019.

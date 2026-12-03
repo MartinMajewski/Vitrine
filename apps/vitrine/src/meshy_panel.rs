@@ -19,6 +19,7 @@ const MAX_THUMBS: usize = 4;
 /// Thumbnails are scaled down to this many pixels per side before upload.
 const THUMB_PX: u32 = 256;
 const DASHBOARD: &str = "https://www.meshy.ai/settings/api";
+const WORKSPACE: &str = "https://www.meshy.ai/workspace";
 
 /// What the app must do for the panel.
 pub enum Event {
@@ -382,10 +383,22 @@ impl Panel {
                 if self.loading {
                     ui.spinner();
                 } else {
+                    // Meshy's API lists only models generated through the API (checked 2026-12-03).
+                    ui.label("No models made through the Meshy API yet.");
+                    ui.add_space(number("space.3"));
                     ui.label(
-                        RichText::new("No finished models in this Meshy account yet.")
-                            .color(color("core.muted")),
+                        RichText::new(
+                            "Models created on meshy.ai are not visible to API keys. Download \
+                             them from meshy.ai and open them with File › Open.",
+                        )
+                        .color(color("core.muted")),
                     );
+                    ui.add_space(number("space.3"));
+                    if ui.button("Open meshy.ai").clicked() {
+                        let _ = std::process::Command::new("/usr/bin/open")
+                            .arg(WORKSPACE)
+                            .spawn();
+                    }
                 }
             });
             return;
