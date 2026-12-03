@@ -1,0 +1,34 @@
+[
+  {
+    "id": "018a210d-8ba4-705c-b111-1f1776f7f578",
+    "mode": "preview",
+    "name": "",
+    "art_style": "realistic",
+    "prompt": "a monster mask",
+    "negative_prompt": "",
+    "status": "SUCCEEDED",
+    "progress": 100,
+    "created_at": 1692771650657,
+    "started_at": 1692771667037,
+    "finished_at": 1692771669037,
+    "task_error": { "message": "" },
+    "model_urls": {
+      "glb": "https://assets.meshy.ai/example/model.glb?Expires=1",
+      "fbx": "https://assets.meshy.ai/example/model.fbx?Expires=1",
+      "usdz": "https://assets.meshy.ai/example/model.usdz?Expires=1",
+      "obj": "https://assets.meshy.ai/example/model.obj?Expires=1",
+      "mtl": "https://assets.meshy.ai/example/model.mtl?Expires=1"
+    },
+    "thumbnail_url": "https://assets.meshy.ai/example/preview.png?Expires=1",
+    "texture_urls": []
+  },
+  {
+    "id": "018a210d-8ba4-705c-b111-1f1776f7f579",
+    "prompt": "still running",
+    "status": "IN_PROGRESS",
+    "progress": 40,
+    "created_at": 1692771650000,
+    "model_urls": {},
+    "thumbnail_url": ""
+  }
+]

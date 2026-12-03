@@ -10,16 +10,16 @@ Format: `- [ ] ID [P] [Story] description with path`
 
 ## Phase 1: Setup
 
-- [ ] T001 Create crate `crates/meshy` (`Cargo.toml`, `src/lib.rs`), add `ureq` (rustls) and `security-framework` (macOS only) and `serde_json`; add `vitrine-meshy` to workspace deps in `Cargo.toml` and to `apps/vitrine/Cargo.toml`; add `image` (png, jpeg, webp) to `apps/vitrine/Cargo.toml`.
+- [X] T001 Create crate `crates/meshy` (`Cargo.toml`, `src/lib.rs`), add `ureq` (rustls) and `security-framework` (macOS only) and `serde_json`; add `vitrine-meshy` to workspace deps in `Cargo.toml` and to `apps/vitrine/Cargo.toml`; add `image` (png, jpeg, webp) to `apps/vitrine/Cargo.toml`.
 - [ ] T002 Re-check the real Meshy list response with the owner's API key (one call per kind, page_size 1; ask the owner via AskUserQuestion to supply the key once through the `MESHY_API_KEY` environment variable for this check only, never write it to a file, the repo or logs); save a trimmed, key-free sample as fixture `crates/meshy/tests/fixtures/text-to-3d.json`; update `specs/029-meshy-browser/research.md` R1 and `contracts/meshy-api.md` with the confirmed shape. Also confirm the "Open Meshy dashboard" URL (currently assumed `https://www.meshy.ai/settings/api`) and record it in research.md. If the owner has no models or declines, ask via AskUserQuestion whether to proceed on the documented shape and re-check after T011.
 
 ## Phase 2: Foundational (blocks all stories)
 
-- [ ] T003 [P] Implement `Kind`, `Item`, `parse_page(json) -> Result<Vec<Item>, Error>` (keep `status == "SUCCEEDED"`; title = name, else prompt, else id; every field except `id` optional) in `crates/meshy/src/item.rs`; unit tests against the fixture, a failed/pending task, a bare array and a wrapped object.
-- [ ] T004 [P] Implement `merge(existing, new)` (dedup by `id`, sort `created_at` desc) in `crates/meshy/src/item.rs`; unit tests for order, duplicates, empty input.
-- [ ] T005 [P] Implement `Error::{Unauthorized, Network, Server, Parse}` with plain-language `Display` that never contains the key, in `crates/meshy/src/lib.rs`; test that `Debug`/`Display` of a `Client` hide the key.
-- [ ] T006 [P] Implement `keychain::{load, store, delete}` (service `net.martinmajewski.vitrine`, account `meshy-api-key`) in `crates/meshy/src/keychain.rs` (non-macOS: compile-time stub returning `None`); test the round-trip with a different test-only account name.
-- [ ] T007 Implement `Client::{new, verify, page(kind, page_num), fetch(url)}` over blocking `ureq` with `Authorization: Bearer`, page size 24, mapping 401→`Unauthorized`, in `crates/meshy/src/client.rs`; unit-test URL building and status mapping with a pure helper (no network).
+- [X] T003 [P] Implement `Kind`, `Item`, `parse_page(json) -> Result<Vec<Item>, Error>` (keep `status == "SUCCEEDED"`; title = name, else prompt, else id; every field except `id` optional) in `crates/meshy/src/item.rs`; unit tests against the fixture, a failed/pending task, a bare array and a wrapped object.
+- [X] T004 [P] Implement `merge(existing, new)` (dedup by `id`, sort `created_at` desc) in `crates/meshy/src/item.rs`; unit tests for order, duplicates, empty input.
+- [X] T005 [P] Implement `Error::{Unauthorized, Network, Server, Parse}` with plain-language `Display` that never contains the key, in `crates/meshy/src/lib.rs`; test that `Debug`/`Display` of a `Client` hide the key.
+- [X] T006 [P] Implement `keychain::{load, store, delete}` (service `net.martinmajewski.vitrine`, account `meshy-api-key`) in `crates/meshy/src/keychain.rs` (non-macOS: compile-time stub returning `None`); test the round-trip with a different test-only account name.
+- [X] T007 Implement `Client::{new, verify, page(kind, page_num), fetch(url)}` over blocking `ureq` with `Authorization: Bearer`, page size 24, mapping 401→`Unauthorized`, in `crates/meshy/src/client.rs`; unit-test URL building and status mapping with a pure helper (no network).
 
 **Checkpoint**: `cargo test -p vitrine-meshy` passes.
 

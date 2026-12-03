@@ -23,6 +23,9 @@ vitrine-space-mouse.workspace = true
 hidapi = { version = "2.6.7", default-features = false, features = ["macos-shared-device"] }
 vitrine-3dx-client.workspace = true
 serde = { version = "1", features = ["derive"] }
+vitrine-meshy.workspace = true
+# Meshy thumbnails (029); same version and formats as vitrine-render.
+image = { version = "0.25", default-features = false, features = ["png", "jpeg", "webp"] }
 
 [dev-dependencies]
 serde_json.workspace = true
