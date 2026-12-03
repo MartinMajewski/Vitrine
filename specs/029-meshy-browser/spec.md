@@ -77,6 +77,7 @@ Clicking a card opens a context menu with "Show in Vitrine". Choosing it downloa
 - Very large libraries: only the first page loads at once; more pages load on scroll and pictures load only as cards become visible.
 - A card has no picture: a neutral placeholder is shown.
 - The panel is closed while loading: loading finishes quietly; reopening shows the current state.
+- A crash or force-quit may leave downloads behind; they are removed at the next launch.
 - The key must never appear in logs, the repository, or the UI after entry (masked field).
 
 ## Requirements *(mandatory)*
@@ -95,9 +96,6 @@ Clicking a card opens a context menu with "Show in Vitrine". Choosing it downloa
 - **FR-010**: "Show in Vitrine" MUST download the model and open it through the normal open path, so it behaves like a local file for viewing, Save, Save As and export.
 - **FR-011**: Save on a downloaded model MUST go to Save As; downloaded copies MUST NOT be listed in Recent.
 - **FR-012**: Network work MUST NOT block the UI; failures MUST show plain-language messages.
-- **FR-014**: The library MUST load in pages: the first page appears quickly and further pages load as the owner scrolls to the end.
-- **FR-015**: Downloaded model files MUST be deleted when Vitrine quits; Log out MUST also delete them.
-- **FR-016**: The ribbon button MUST use a simple monochrome mark in theme colours, not official Meshy artwork.
 - **FR-013**: All colours and sizes MUST come from the design tokens.
 
 ### Key Entities
