@@ -575,7 +575,7 @@ mod tests {
         host.set_enabled("net.martinmajewski.vitrine.stl", false);
         assert_eq!(
             host.import(cube, "c.stl", None).unwrap_err(),
-            "No plug-in opens .stl files"
+            "The STL plug-in is turned off — turn it on in Settings › Plug-ins"
         );
         assert_eq!(
             host.export(&scene, "c.stl").err().unwrap(),
