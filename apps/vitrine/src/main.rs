@@ -219,6 +219,20 @@ fn remember(recent: &[PathBuf], path: &Path) -> Vec<PathBuf> {
     menu::push_recent(recent, path, Path::exists)
 }
 
+/// The status bar's left text (030): a running job, else the last message, else the model info.
+/// The flag is true for an error.
+fn status_left(
+    job: Option<&str>,
+    message: Option<&(String, bool)>,
+    model: String,
+) -> (String, bool) {
+    match (job, message) {
+        (Some(job), _) => (job.to_owned(), false),
+        (None, Some((msg, is_error))) => (msg.clone(), *is_error),
+        (None, None) => (model, false),
+    }
+}
+
 fn file_name(path: &Path) -> String {
     path.file_name().map_or_else(
         || path.display().to_string(),
@@ -782,13 +796,22 @@ impl App {
             .frame(frame.inner_margin(egui::Margin::symmetric(10, 3)))
             .show(ui, |ui| {
                 ui.horizontal(|ui| {
-                    ui.label(muted(&status.0).size(number("typography.size.xs")));
+                    let size = number("typography.size.xs");
+                    // Right first, so a long left text is cut off before it reaches the frame time.
                     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                        ui.label(
-                            muted(&status.1)
-                                .monospace()
-                                .size(number("typography.size.xs")),
-                        );
+                        ui.label(muted(&status.1).monospace().size(size));
+                        ui.with_layout(egui::Layout::left_to_right(egui::Align::Center), |ui| {
+                            if self.job.is_some() {
+                                ui.add(egui::Spinner::new().size(size));
+                            }
+                            let (text, is_error) = &status.0;
+                            let text = if *is_error {
+                                RichText::new(text).color(color("semantic.danger"))
+                            } else {
+                                muted(text)
+                            };
+                            ui.add(egui::Label::new(text.size(size)).truncate());
+                        });
                     });
                 });
             });
@@ -1008,8 +1031,8 @@ impl App {
         }
     }
 
-    /// Status bar text: what is open (left) and timing (right).
-    fn status_text(&self, ctx: &egui::Context) -> (String, String) {
+    /// Status bar text: job, message or what is open (left, with an error flag) and timing (right).
+    fn status_text(&self, ctx: &egui::Context) -> ((String, bool), String) {
         let dt = ctx.input(|i| i.stable_dt).max(1e-4);
         let [verts, parts, textures] = self.model_stats;
         let left = match &self.scene {
@@ -1022,6 +1045,11 @@ impl App {
             }
             None => "No model".into(),
         };
+        let left = status_left(
+            self.job.as_ref().map(|(what, _)| what.as_str()),
+            self.message.as_ref(),
+            left,
+        );
         let right = if self.stats {
             format!("{:.1} ms · {:.0} fps", dt * 1000.0, 1.0 / dt)
         } else {
@@ -1137,6 +1165,20 @@ impl eframe::App for App {
 #[cfg(test)]
 mod save_tests {
     use super::*;
+
+    #[test]
+    fn status_left_prefers_job_then_message_then_model() {
+        let err = ("Can't read x.stl".to_string(), true);
+        let note = ("Saved x.obj".to_string(), false);
+        let model = || "m.stl · 12 triangles".to_string();
+        assert_eq!(
+            status_left(Some("Opening m.stl…"), Some(&err), model()),
+            ("Opening m.stl…".into(), false)
+        );
+        assert_eq!(status_left(None, Some(&err), model()), err);
+        assert_eq!(status_left(None, Some(&note), model()), note);
+        assert_eq!(status_left(None, None, model()), (model(), false));
+    }
 
     #[test]
     fn writable_compares_extensions_ignoring_case() {

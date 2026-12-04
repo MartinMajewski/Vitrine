@@ -58,6 +58,19 @@ fn malformed_input_is_an_error_not_a_crash() {
 }
 
 #[test]
+fn turned_off_plugin_is_named() {
+    let mut h = host();
+    h.set_enabled("net.martinmajewski.vitrine.stl", false);
+    let e = h
+        .import(include_bytes!("fixtures/cube-ascii.stl"), "cube.STL", None)
+        .unwrap_err();
+    assert_eq!(
+        e,
+        "The STL plug-in is turned off — turn it on in Settings › Plug-ins"
+    );
+}
+
+#[test]
 fn unknown_extension() {
     let e = host().import(b"", "model.xyz", None).unwrap_err();
     assert_eq!(e, "No plug-in opens .xyz files");
