@@ -38,7 +38,7 @@ US1 (message) and US2 (job) are the same priority rule in one function, so they 
 ## Phase 5: Polish
 
 - [X] T006 Run `cargo fmt --all`, `cargo clippy --workspace --all-targets -- -D warnings`, `cargo test --workspace`.
-- [ ] T007 Build `scripts/bundle.sh`, open `dist/Vitrine.app`, and walk through quickstart.md by hand (collapsed Scene tree, STL turned off, large STL loading).
+- [X] T007 Build `scripts/bundle.sh`, open `dist/Vitrine.app`, and walk through quickstart.md by hand (collapsed Scene tree, STL turned off, large STL loading).
 
 ## Dependencies & Execution Order
 
