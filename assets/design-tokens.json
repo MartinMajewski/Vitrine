@@ -1,7 +1,7 @@
 {
   "meta": {
     "name": "MartinMajewski.net Design Tokens",
-    "version": "1.2.0",
+    "version": "1.3.0",
     "source": "https://www.martinmajewski.net/styles.css",
     "mode": "dark"
   },
@@ -159,12 +159,45 @@
         "value": "#1d2126",
         "desc": "Ground plane albedo, so model shadows read on the dark background"
       }
+    },
+    "class": {
+      "group": {
+        "value": "#bea2ff",
+        "desc": "Group mark"
+      },
+      "layer": {
+        "value": "#ffbd85",
+        "desc": "Layer mark"
+      },
+      "geometry": {
+        "value": "#9fe0ff",
+        "desc": "Geometry mark"
+      },
+      "constraint": {
+        "value": "#ff90cf",
+        "desc": "Constraint mark"
+      },
+      "utility": {
+        "value": "#56e2ce",
+        "desc": "Utility mark"
+      }
+    },
+    "selection": {
+      "edge": {
+        "value": "#9fe0ff",
+        "desc": "Selected label and active project edge"
+      },
+      "glow": {
+        "value": "#3db3e699",
+        "desc": "Inner glow at 60% source opacity"
+      }
     }
   },
   "typography": {
     "family": {
       "sans": "Arial, Helvetica, sans-serif",
-      "mono": "\"SF Mono\", Menlo, Consolas, monospace"
+      "mono": "\"SF Mono\", Menlo, Consolas, monospace",
+      "display": "Oxanium, Arial, sans-serif"
     },
     "size": {
       "xs": 11,
@@ -177,7 +210,8 @@
     },
     "weight": {
       "regular": 400,
-      "bold": 700
+      "bold": 700,
+      "semibold": 600
     },
     "eyebrow": {
       "size": 12,
@@ -216,5 +250,10 @@
   },
   "layout": {
     "max": 1180
+  },
+  "selection": {
+    "blur": 6,
+    "edge": 1,
+    "tab": 2
   }
 }
