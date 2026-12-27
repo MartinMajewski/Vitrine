@@ -692,16 +692,16 @@ impl App {
     fn viewport(&mut self, ui: &mut egui::Ui) {
         let rect = ui.max_rect();
         let cube_rect = view_cube::bounds(rect);
+        let dock_rect = Navigation::dock_bounds(rect);
         let cube_visible = self.nav.mode != navigation::Mode::Game;
-        let over_cube = cube_visible
-            && ui.input(|i| {
-                i.pointer
-                    .latest_pos()
-                    .is_some_and(|p| cube_rect.contains(p))
-            });
+        let over_overlay = ui.input(|i| {
+            i.pointer
+                .latest_pos()
+                .is_some_and(|p| (cube_visible && cube_rect.contains(p)) || dock_rect.contains(p))
+        });
         self.nav.select_part(self.tree.parts.selected);
         let mut response = ui.interact(rect, Id::unique("viewport"), Sense::click_and_drag());
-        if over_cube {
+        if over_overlay {
             response = ui.interact(
                 egui::Rect::NOTHING,
                 Id::unique("viewport-blocked"),
@@ -925,23 +925,28 @@ impl App {
                             {
                                 self.layout.right = false;
                             }
-                            ui.selectable_value(
-                                &mut self.inspector_camera,
-                                true,
-                                RichText::new("Camera").size(number("typography.size.xs")),
-                            )
-                            .on_hover_text("Camera, 3D mouse, and gamepad preferences");
-                            ui.selectable_value(
-                                &mut self.inspector_camera,
-                                false,
-                                RichText::new(tab_name).size(number("typography.size.xs")),
-                            )
-                            .on_hover_text("Active ribbon tab properties");
                         });
                     });
+                    ui.add_space(number("space.1"));
+                    ui.horizontal(|ui| {
+                        ui.spacing_mut().item_spacing.x = number("space.1");
+                        ui.selectable_value(
+                            &mut self.inspector_camera,
+                            false,
+                            RichText::new(tab_name).size(number("typography.size.xs")),
+                        )
+                        .on_hover_text("Active ribbon tab properties");
+                        ui.selectable_value(
+                            &mut self.inspector_camera,
+                            true,
+                            RichText::new("Camera").size(number("typography.size.xs")),
+                        )
+                        .on_hover_text("Camera, 3D mouse, and gamepad preferences");
+                    });
+                    ui.separator();
                     egui::ScrollArea::vertical().show(ui, |ui| {
+                        ui.add_space(number("space.1"));
                         if self.inspector_camera {
-                            ui.label(eyebrow("Camera"));
                             camera_panel::show(ui, &mut self.nav);
                         } else {
                             if let Some((scene, _, _)) = &self.scene {

@@ -333,6 +333,7 @@ impl Navigation {
             }
         }
         self.mode = mode;
+        ctx.request_repaint();
     }
 
     /// Handles input for the viewport `response` and returns the matrices to draw with.
@@ -601,6 +602,31 @@ impl Navigation {
         }
     }
 
+    /// Deterministic screen bounds of the two-row bottom camera dock for `viewport`.
+    /// Width, height, and position are identical across all camera modes so switching modes
+    /// never shifts or resizes the dock.
+    pub fn dock_bounds(viewport: Rect) -> Rect {
+        let s1 = number("space.1");
+        let s2 = number("space.2");
+        let s4 = number("space.4");
+        let width = 344.0_f32.min((viewport.width() - s4).max(216.0)).round();
+        // Fixed two-row height: vertical padding (4+4) + row 1 (24) + divider (5) + row 2 (24) + stroke (2).
+        let height = (s1 * 2.0 + 24.0 + (s1 + 1.0) + 24.0 + 2.0).round();
+        // Clear the bottom-left axis indicator and scale bar when the viewport is narrow.
+        // Keep the same vertical offset in every mode so switching modes never jumps vertically.
+        let bottom_offset = if viewport.width() < 680.0 {
+            number("space.7") + s2
+        } else {
+            s4
+        };
+        let left = (viewport.center().x - width * 0.5).round();
+        let bottom = (viewport.bottom() - bottom_offset).round();
+        Rect::from_min_max(
+            Pos2::new(left, bottom - height),
+            Pos2::new(left + width, bottom),
+        )
+    }
+
     /// Two-row floating camera dock centered at the bottom of `viewport`: row 1 selects
     /// `Free | Turntable | Game`, and row 2 directly underneath shows contextual mode controls
     /// plus a cog settings button that opens Camera settings in the right Properties panel.
@@ -614,44 +640,37 @@ impl Navigation {
         viewport: Rect,
     ) -> (DockAction, Rect) {
         let mut action = DockAction::default();
+        let bounds = Self::dock_bounds(viewport);
         let pill = number("radius.pill").min(255.0) as u8;
         let dock_radius = number("radius.lg").min(255.0) as u8;
         let sub_size = number("typography.size.xs");
         let s1 = number("space.1");
-        let margin = Vec2::new(s1 * 1.5, s1);
-        let max_inner_w = (viewport.width() - number("space.3") - margin.x * 2.0 - 2.0).max(150.0);
-        // Keep strictly two rows even on narrow 800×500 viewports with both side panels open.
-        let compact_labels = self.mode == Mode::Free && max_inner_w < 300.0;
-        // Clear the bottom-left axis indicator and scale bar when the viewport is narrow.
-        let bottom_offset = if self.mode != Mode::Game && viewport.width() < 680.0 {
-            number("space.7") + number("space.2")
-        } else {
-            number("space.4")
-        };
-        let at = viewport.center_bottom() - egui::vec2(0.0, bottom_offset);
-        let size_id = Id::unique(("mode-dock-widths", self.mode as u8, compact_labels));
-        let prev = ctx
-            .data(|d| d.get_temp::<[f32; 2]>(size_id))
-            .unwrap_or([0.0; 2]);
-        let target_w = prev.into_iter().fold(0.0_f32, f32::max).min(max_inner_w);
+        let s2 = number("space.2");
+        let pad_x = s2.round() as i8;
+        let pad_y = s1.round() as i8;
+        let inner_w = (bounds.width() - f32::from(pad_x) * 2.0 - 2.0).max(180.0);
 
         let area = egui::Area::new(Id::unique("mode-pill"))
-            .pivot(Align2::CENTER_BOTTOM)
-            .fixed_pos(at)
+            .fixed_pos(bounds.min)
+            .movable(false)
+            .constrain(false)
             .show(ctx, |ui| {
                 Frame::new()
                     .fill(color("core.panel"))
                     .stroke((1.0, color("semantic.border")))
                     .corner_radius(dock_radius)
-                    .inner_margin(margin)
+                    .inner_margin(egui::Margin::symmetric(pad_x, pad_y))
                     .show(ui, |ui| {
-                        let mut widths = [0.0_f32; 2];
-                        let r1 = ui.horizontal(|ui| {
-                            let pad = ((target_w - prev[0]) * 0.5).max(0.0);
-                            if prev[0] > 0.0 && pad > 0.5 {
-                                ui.add_space(pad);
-                            }
-                            let inner = ui.horizontal(|ui| {
+                        ui.set_min_width(inner_w);
+                        ui.set_max_width(inner_w);
+                        ui.spacing_mut().item_spacing.y = 0.0;
+
+                        // Row 1: fixed equal-width mode segments so buttons never move on click.
+                        let btn_w = ((inner_w - s1 * 2.0) / 3.0).floor();
+                        ui.allocate_ui_with_layout(
+                            Vec2::new(inner_w, 24.0),
+                            egui::Layout::left_to_right(egui::Align::Center),
+                            |ui| {
                                 ui.spacing_mut().item_spacing.x = s1;
                                 for (mode, label, key) in [
                                     (Mode::Free, "Free", "1"),
@@ -661,116 +680,148 @@ impl Navigation {
                                     let r = ui
                                         .add(
                                             egui::Button::selectable(self.mode == mode, label)
-                                                .corner_radius(pill),
+                                                .corner_radius(pill)
+                                                .min_size(Vec2::new(btn_w, 22.0)),
                                         )
                                         .on_hover_text(format!("Key {key}"));
                                     if r.clicked() && self.mode != mode {
                                         self.set_mode(mode, ctx);
                                     }
                                 }
-                            });
-                            widths[0] = inner.response.rect.width();
-                        });
-                        ui.add_space(s1 + 1.0);
-                        let r2 = ui.horizontal(|ui| {
-                            let pad = ((target_w - prev[1]) * 0.5).max(0.0);
-                            if prev[1] > 0.0 && pad > 0.5 {
-                                ui.add_space(pad);
-                            }
-                            let inner = ui.horizontal(|ui| {
-                                ui.spacing_mut().item_spacing.x =
-                                    if compact_labels { s1 } else { s1 * 1.5 };
-                                if compact_labels {
-                                    ui.spacing_mut().icon_spacing = s1 * 0.5;
-                                    ui.spacing_mut().button_padding = Vec2::new(s1, s1 * 0.5);
-                                }
-                                match self.mode {
-                                    Mode::Free => {
-                                        let upright_label = if compact_labels {
-                                            "Upright"
-                                        } else {
-                                            "Upright lock"
-                                        };
-                                        let reset_label =
-                                            if compact_labels { "Reset" } else { "Reset up" };
-                                        let invert_label = if compact_labels {
-                                            "Invert"
-                                        } else {
-                                            "Invert zoom"
-                                        };
-                                        let mut upright = self.camera_settings.upright_lock;
-                                        if ui
-                                            .checkbox(
-                                                &mut upright,
-                                                RichText::new(upright_label).size(sub_size),
-                                            )
-                                            .on_hover_text("Keep the horizon level with world +Z")
-                                            .changed()
-                                        {
-                                            self.set_upright_lock(upright);
-                                        }
-                                        if ui
-                                            .button(RichText::new(reset_label).size(sub_size))
-                                            .on_hover_text("Level the camera horizon to world +Z")
-                                            .clicked()
-                                        {
-                                            self.level_upright();
-                                        }
-                                        ui.checkbox(
-                                            &mut self.camera_settings.zoom_invert,
-                                            RichText::new(invert_label).size(sub_size),
-                                        )
-                                        .on_hover_text(
-                                            "Reverse scroll wheel and pinch zoom direction",
-                                        );
-                                    }
-                                    Mode::Turntable => {
-                                        if ui
-                                            .add(
-                                                egui::Button::selectable(
-                                                    self.spin,
-                                                    RichText::new("Spin").size(sub_size),
-                                                )
-                                                .corner_radius(pill),
-                                            )
-                                            .on_hover_text("Spin the model automatically")
-                                            .clicked()
-                                        {
-                                            self.spin = !self.spin;
-                                        }
-                                    }
-                                    Mode::Game => {
-                                        ui.label(
-                                            RichText::new("First-person")
-                                                .size(sub_size)
-                                                .color(color("core.muted")),
-                                        );
-                                    }
-                                }
-                                ui.separator();
+                            },
+                        );
+
+                        // Hairline divider spanning the exact inner width with zero frame lag.
+                        let (sep_rect, _) = ui.allocate_exact_size(
+                            Vec2::new(inner_w, s1 + 1.0),
+                            egui::Sense::hover(),
+                        );
+                        ui.painter().line_segment(
+                            [
+                                Pos2::new(sep_rect.left(), sep_rect.center().y),
+                                Pos2::new(sep_rect.right(), sep_rect.center().y),
+                            ],
+                            Stroke::new(1.0, color("semantic.border")),
+                        );
+
+                        // Row 2: fixed height, right-pinned cog button, left-aligned mode controls.
+                        ui.allocate_ui_with_layout(
+                            Vec2::new(inner_w, 24.0),
+                            egui::Layout::right_to_left(egui::Align::Center),
+                            |ui| {
+                                ui.spacing_mut().item_spacing.x = s1;
                                 if ui
-                                    .button(
-                                        RichText::new(icons::GEAR)
-                                            .size(number("typography.size.sm")),
+                                    .add_sized(
+                                        Vec2::new(24.0, 22.0),
+                                        egui::Button::new(
+                                            RichText::new(icons::GEAR)
+                                                .size(number("typography.size.sm")),
+                                        ),
                                     )
                                     .on_hover_text("Open Camera settings in Properties")
                                     .clicked()
                                 {
                                     action.open_camera_settings = true;
+                                    ctx.request_repaint();
                                 }
-                            });
-                            widths[1] = inner.response.rect.width();
-                        });
-                        let span = r1.response.rect.union(r2.response.rect);
-                        let line_y = (r1.response.rect.bottom() + r2.response.rect.top()) * 0.5;
-                        ui.painter().line_segment(
-                            [
-                                egui::pos2(span.left(), line_y),
-                                egui::pos2(span.right(), line_y),
-                            ],
-                            Stroke::new(1.0, color("semantic.border")),
+                                ui.separator();
+                                ui.with_layout(
+                                    egui::Layout::left_to_right(egui::Align::Center),
+                                    |ui| {
+                                        let compact = inner_w < 305.0;
+                                        ui.spacing_mut().item_spacing.x =
+                                            if compact { s1 } else { s2 };
+                                        if compact {
+                                            ui.spacing_mut().icon_spacing = s1 * 0.5;
+                                            ui.spacing_mut().button_padding =
+                                                Vec2::new(s1, s1 * 0.5);
+                                        }
+                                        match self.mode {
+                                            Mode::Free => {
+                                                let upright_label = if compact {
+                                                    "Upright"
+                                                } else {
+                                                    "Upright lock"
+                                                };
+                                                let reset_label = if compact {
+                                                    "Reset"
+                                                } else {
+                                                    "Reset up"
+                                                };
+                                                let invert_label = if compact {
+                                                    "Invert"
+                                                } else {
+                                                    "Invert zoom"
+                                                };
+                                                let mut upright =
+                                                    self.camera_settings.upright_lock;
+                                                if ui
+                                                    .checkbox(
+                                                        &mut upright,
+                                                        RichText::new(upright_label).size(sub_size),
+                                                    )
+                                                    .on_hover_text(
+                                                        "Keep the horizon level with world +Z",
+                                                    )
+                                                    .changed()
+                                                {
+                                                    self.set_upright_lock(upright);
+                                                    ctx.request_repaint();
+                                                }
+                                                if ui
+                                                    .button(
+                                                        RichText::new(reset_label).size(sub_size),
+                                                    )
+                                                    .on_hover_text(
+                                                        "Level the camera horizon to world +Z",
+                                                    )
+                                                    .clicked()
+                                                {
+                                                    self.level_upright();
+                                                    ctx.request_repaint();
+                                                }
+                                                if ui
+                                                    .checkbox(
+                                                        &mut self.camera_settings.zoom_invert,
+                                                        RichText::new(invert_label).size(sub_size),
+                                                    )
+                                                    .on_hover_text(
+                                                        "Reverse scroll wheel and pinch zoom direction",
+                                                    )
+                                                    .changed()
+                                                {
+                                                    ctx.request_repaint();
+                                                }
+                                            }
+                                            Mode::Turntable => {
+                                                if ui
+                                                    .checkbox(
+                                                        &mut self.spin,
+                                                        RichText::new("Spin").size(sub_size),
+                                                    )
+                                                    .on_hover_text("Spin the model automatically")
+                                                    .changed()
+                                                {
+                                                    ctx.request_repaint();
+                                                }
+                                            }
+                                            Mode::Game => {
+                                                let hint = if compact {
+                                                    "Drag to look"
+                                                } else {
+                                                    "First-person · Drag to look"
+                                                };
+                                                ui.label(
+                                                    RichText::new(hint)
+                                                        .size(sub_size)
+                                                        .color(color("core.muted")),
+                                                );
+                                            }
+                                        }
+                                    },
+                                );
+                            },
                         );
-                        ctx.data_mut(|d| d.insert_temp(size_id, widths));
                     });
             });
         (action, area.response.rect)
@@ -1610,6 +1661,7 @@ mod focus_tests {
             Rect::from_min_size(Pos2::ZERO, Vec2::new(1200.0, 800.0)),
             Rect::from_min_size(Pos2::new(260.0, 92.0), Vec2::new(260.0, 384.0)),
         ] {
+            let mut rects = Vec::new();
             for mode in [Mode::Free, Mode::Turntable, Mode::Game] {
                 nav.mode = mode;
                 let mut rect = Rect::NOTHING;
@@ -1639,7 +1691,73 @@ mod focus_tests {
                     rect.height()
                 );
                 assert!(viewport.contains_rect(rect.shrink(1.0)));
+                rects.push(rect);
             }
+            assert_eq!(
+                rects[0], rects[1],
+                "Free and Turntable dock rects must match identically (zero jumping)"
+            );
+            assert_eq!(
+                rects[0], rects[2],
+                "Free and Game dock rects must match identically (zero jumping)"
+            );
+        }
+    }
+
+    #[test]
+    fn mode_dock_clicks_switch_mode_immediately_on_first_click() {
+        let ctx = egui::Context::default();
+        vitrine_theme::apply(&ctx);
+        let mut nav = Navigation::new();
+        let viewport = Rect::from_min_size(Pos2::ZERO, Vec2::new(1200.0, 800.0));
+        let bounds = Navigation::dock_bounds(viewport);
+        // Two warm-up frames complete egui::Area's initial sizing pass.
+        for _ in 0..2 {
+            let mut out = ctx.run_ui(
+                egui::RawInput {
+                    screen_rect: Some(viewport),
+                    ..Default::default()
+                },
+                |_| {
+                    nav.mode_pill(&ctx, viewport);
+                },
+            );
+            out.textures_delta.clear();
+        }
+
+        let row1_y = bounds.top() + 16.0;
+        let targets = [
+            (Mode::Turntable, bounds.center().x),
+            (Mode::Game, bounds.right() - bounds.width() / 6.0),
+            (Mode::Free, bounds.left() + bounds.width() / 6.0),
+        ];
+        for (expected, x) in targets {
+            let pos = Pos2::new(x, row1_y);
+            for pressed in [true, false] {
+                let mut out = ctx.run_ui(
+                    egui::RawInput {
+                        screen_rect: Some(viewport),
+                        events: vec![
+                            egui::Event::PointerMoved(pos),
+                            egui::Event::PointerButton {
+                                pos,
+                                button: egui::PointerButton::Primary,
+                                pressed,
+                                modifiers: egui::Modifiers::NONE,
+                            },
+                        ],
+                        ..Default::default()
+                    },
+                    |_| {
+                        nav.mode_pill(&ctx, viewport);
+                    },
+                );
+                out.textures_delta.clear();
+            }
+            assert_eq!(
+                nav.mode, expected,
+                "single click must switch mode immediately to {expected:?}"
+            );
         }
     }
 

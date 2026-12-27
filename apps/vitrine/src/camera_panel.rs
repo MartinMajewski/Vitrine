@@ -14,26 +14,36 @@ pub fn show(ui: &mut egui::Ui, nav: &mut Navigation) {
     let max_w = ui.available_width();
     ui.set_max_width(max_w);
     let s1 = number("space.1");
-    ui.spacing_mut().indent = s1;
-    let slider_w = (max_w - 160.0).max(52.0);
+    let s2 = number("space.2");
+    ui.spacing_mut().item_spacing.y = s1 + 2.0;
+    ui.spacing_mut().icon_spacing = s2;
+    ui.spacing_mut().indent = number("space.3");
+    let slider_w = (max_w - 168.0).max(52.0);
     ui.spacing_mut().slider_width = slider_w;
 
     egui::CollapsingHeader::new(RichText::new("Zoom & Dolly").strong())
         .default_open(true)
-        .show(ui, |ui| zoom_dolly_section(ui, nav));
+        .show(ui, |ui| {
+            ui.add_space(s1);
+            zoom_dolly_section(ui, nav);
+        });
 
+    ui.add_space(s2);
     let (live, cap_connected) = (nav.cap_live, nav.cap_connected());
     egui::CollapsingHeader::new(RichText::new("3D Mouse").strong())
         .default_open(true)
         .show(ui, |ui| {
-            cap_section(ui, &mut nav.cap_settings, live, cap_connected)
+            ui.add_space(s1);
+            cap_section(ui, &mut nav.cap_settings, live, cap_connected);
         });
 
+    ui.add_space(s2);
     let pad_connected = nav.pad_connected();
     egui::CollapsingHeader::new(RichText::new("Gamepad").strong())
         .default_open(true)
         .show(ui, |ui| {
-            gamepad_section(ui, &mut nav.gamepad_settings, pad_connected)
+            ui.add_space(s1);
+            gamepad_section(ui, &mut nav.gamepad_settings, pad_connected);
         });
 }
 
@@ -104,7 +114,10 @@ fn cap_section(ui: &mut egui::Ui, s: &mut CapSettings, live: [f32; 6], connected
     });
     ui.add_space(number("space.1"));
     let card_radius = number("radius.sm").min(255.0) as u8;
-    let pad = number("space.1").round() as i8;
+    let s1 = number("space.1");
+    let s2 = number("space.2");
+    let pad_x = s2.round() as i8;
+    let pad_y = (s1 + 2.0).round() as i8;
     let card_max_w = ui.available_width();
     for (i, name) in AXIS_NAMES.iter().enumerate() {
         let a = &mut s.axes[i];
@@ -112,29 +125,26 @@ fn cap_section(ui: &mut egui::Ui, s: &mut CapSettings, live: [f32; 6], connected
             .fill(color("core.bg"))
             .stroke((1.0, color("semantic.border")))
             .corner_radius(card_radius)
-            .inner_margin(egui::Margin::symmetric(pad, pad))
+            .inner_margin(egui::Margin::symmetric(pad_x, pad_y))
             .show(ui, |ui| {
                 ui.style_mut().override_font_id = Some(egui::FontId::proportional(xs));
-                ui.set_max_width((card_max_w - number("space.2") - 2.0).max(150.0));
+                ui.set_max_width((card_max_w - s2 * 2.0 - 2.0).max(150.0));
+                ui.spacing_mut().item_spacing.y = s1;
                 ui.horizontal(|ui| {
                     ui.label(*name);
                     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                        ui.spacing_mut().icon_spacing = s1;
                         ui.checkbox(&mut a.reversed, "Rev")
                             .on_hover_text("Reverse axis direction");
                         live_bar(ui, live[i]);
                     });
                 });
                 ui.horizontal(|ui| {
-                    ui.spacing_mut().item_spacing.x = number("space.1") * 0.75;
-                    ui.spacing_mut().interact_size.x = number("space.6");
-                    ui.spacing_mut().icon_width = number("space.3");
-                    ui.spacing_mut().icon_spacing = number("space.1") * 0.75;
-                    ui.spacing_mut().button_padding =
-                        Vec2::new(number("space.1") * 0.75, number("space.1") * 0.5);
+                    ui.spacing_mut().item_spacing.x = s2;
                     let before = a.action;
                     egui::ComboBox::from_id_salt(("cap action", i))
                         .selected_text(a.action.label())
-                        .width(74.0)
+                        .width(104.0)
                         .truncate()
                         .show_ui(ui, |ui| {
                             for action in Action::ALL {
@@ -168,22 +178,20 @@ fn cap_section(ui: &mut egui::Ui, s: &mut CapSettings, live: [f32; 6], connected
                                 .suffix(" °/s"),
                         );
                     }
-                    ui.scope(|ui| {
-                        ui.spacing_mut().interact_size.x = 0.0;
-                        ui.spacing_mut().item_spacing.x = number("space.1") * 0.5;
-                        ui.spacing_mut().button_padding =
-                            Vec2::new(number("space.1") * 0.5, number("space.1") * 0.25);
-                        for (c, label) in [
-                            (Curve::Linear, "Lin"),
-                            (Curve::Progressive, "Prog"),
-                            (Curve::Degressive, "Degr"),
-                        ] {
-                            ui.selectable_value(&mut a.curve, c, label);
-                        }
-                    });
+                });
+                ui.horizontal(|ui| {
+                    ui.spacing_mut().item_spacing.x = s1;
+                    ui.label(muted("Curve"));
+                    for (c, label) in [
+                        (Curve::Linear, "Lin"),
+                        (Curve::Progressive, "Prog"),
+                        (Curve::Degressive, "Degr"),
+                    ] {
+                        ui.selectable_value(&mut a.curve, c, label);
+                    }
                 });
             });
-        ui.add_space(number("space.1") * 0.5);
+        ui.add_space(s1);
     }
     ui.add_space(number("space.1"));
     if ui.button("Reset to defaults").clicked() {
