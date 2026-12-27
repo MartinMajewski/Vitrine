@@ -153,6 +153,23 @@ impl Motion {
 }
 
 impl CapSettings {
+    /// Clamps axis speeds to valid finite ranges after deserializing saved preferences.
+    pub fn sanitized(mut self) -> Self {
+        for a in &mut self.axes {
+            let (lo, hi) = if a.action.is_turn() {
+                (1.0, 720.0)
+            } else {
+                (0.001, 20.0)
+            };
+            if !a.full_speed.is_finite() {
+                a.full_speed = a.action.default_speed();
+            } else {
+                a.full_speed = a.full_speed.clamp(lo, hi);
+            }
+        }
+        self
+    }
+
     /// Dead-zoned deflections → reversed and shaped, still -1..1 (also drives the live meters).
     pub fn apply(&self, raw: [f32; 6]) -> [f32; 6] {
         std::array::from_fn(|i| {
@@ -304,5 +321,27 @@ mod tests {
         let back: CapSettings = serde_json::from_str(&serde_json::to_string(&s).unwrap()).unwrap();
         assert_eq!(back, s);
         assert!(serde_json::from_str::<CapSettings>("{\"axes\": 3}").is_err());
+    }
+
+    #[test]
+    fn sanitized_replaces_nonfinite_and_clamps_out_of_range_speeds() {
+        let mut s = CapSettings::default();
+        s.axes[0].full_speed = f32::NAN;
+        s.axes[1].full_speed = f32::INFINITY;
+        s.axes[2].full_speed = -5.0;
+        s.axes[3].full_speed = f32::NEG_INFINITY;
+        s.axes[4].full_speed = 9999.0;
+        s.axes[5].full_speed = 0.0;
+        let clean = s.sanitized();
+        assert_eq!(clean.axes[0].full_speed, Action::MoveRight.default_speed());
+        assert_eq!(
+            clean.axes[1].full_speed,
+            Action::MoveForward.default_speed()
+        );
+        assert_eq!(clean.axes[2].full_speed, 0.001);
+        assert_eq!(clean.axes[3].full_speed, Action::Pitch.default_speed());
+        assert_eq!(clean.axes[4].full_speed, 720.0);
+        assert_eq!(clean.axes[5].full_speed, 1.0);
+        assert!(clean.axes.iter().all(|a| a.full_speed.is_finite()));
     }
 }

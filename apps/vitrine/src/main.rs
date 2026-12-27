@@ -8,6 +8,7 @@ use vitrine_render::{Colors, ViewportCallback, ViewportRenderer};
 use vitrine_scene::Scene;
 use vitrine_theme::{color, icons, number};
 
+mod camera_panel;
 mod commands;
 mod gamepad;
 mod look;
@@ -28,6 +29,8 @@ mod view_cube;
 
 /// v2: axes carry an action (006 User Story 5); v1 settings fall back to the defaults once.
 const CAP_SETTINGS_KEY: &str = "cap_settings.v2";
+const CAMERA_SETTINGS_KEY: &str = "camera_settings.v1";
+const GAMEPAD_SETTINGS_KEY: &str = "gamepad_settings.v1";
 const DISABLED_PLUGINS_KEY: &str = "plugins.disabled.v1";
 const STATS_KEY: &str = "stats.v1";
 const RECENT_KEY: &str = "recent.v1";
@@ -109,6 +112,8 @@ struct App {
     meshy: meshy_panel::Panel,
     /// Ribbon and side panels expanded, ribbon tab.
     layout: panels::Layout,
+    /// Whether the right Properties panel shows Camera settings instead of the active ribbon tab.
+    inspector_camera: bool,
     /// Ground grid lines shown (Display › Grid).
     show_grid: bool,
     /// Recently opened models, newest first.
@@ -240,6 +245,38 @@ fn file_name(path: &Path) -> String {
     )
 }
 
+fn load_input_settings(nav: &mut Navigation, storage: Option<&dyn eframe::Storage>) {
+    let Some(st) = storage else { return };
+    if let Some(saved) =
+        eframe::get_value::<navigation::cap_settings::CapSettings>(st, CAP_SETTINGS_KEY)
+    {
+        nav.cap_settings = saved.sanitized();
+    }
+    if let Some(saved) =
+        eframe::get_value::<navigation::camera_settings::CameraSettings>(st, CAMERA_SETTINGS_KEY)
+    {
+        nav.camera_settings = saved.sanitized();
+    }
+    if let Some(saved) = eframe::get_value::<gamepad::GamepadSettings>(st, GAMEPAD_SETTINGS_KEY) {
+        nav.gamepad_settings = saved.sanitized();
+    }
+}
+
+fn save_input_settings(nav: &Navigation, storage: &mut dyn eframe::Storage) {
+    eframe::set_value(storage, CAP_SETTINGS_KEY, &nav.cap_settings);
+    eframe::set_value(storage, CAMERA_SETTINGS_KEY, &nav.camera_settings);
+    eframe::set_value(storage, GAMEPAD_SETTINGS_KEY, &nav.gamepad_settings);
+}
+
+fn ribbon_action_focuses_tab(action: &commands::Action) -> bool {
+    !matches!(action, commands::Action::ToggleRibbon)
+}
+
+fn open_camera_inspector(layout: &mut panels::Layout, inspector_camera: &mut bool) {
+    layout.right = true;
+    *inspector_camera = true;
+}
+
 impl App {
     fn new(cc: &eframe::CreationContext<'_>) -> Self {
         vitrine_theme::apply(&cc.egui_ctx);
@@ -265,6 +302,7 @@ impl App {
             meshy_open: false,
             meshy: meshy_panel::Panel::default(),
             layout: panels::Layout::load(cc.storage),
+            inspector_camera: false,
             show_grid: true,
             recent: Vec::new(),
             #[cfg(target_os = "macos")]
@@ -304,12 +342,7 @@ impl App {
         };
         // `vitrine model.stl` opens a file at launch.
         // Unreadable or missing settings fall back to the defaults.
-        if let Some(saved) = cc
-            .storage
-            .and_then(|st| eframe::get_value(st, CAP_SETTINGS_KEY))
-        {
-            app.nav.cap_settings = saved;
-        }
+        load_input_settings(&mut app.nav, cc.storage);
         app.stats = cc
             .storage
             .and_then(|st| eframe::get_value(st, STATS_KEY))
@@ -663,16 +696,16 @@ impl App {
     fn viewport(&mut self, ui: &mut egui::Ui) {
         let rect = ui.max_rect();
         let cube_rect = view_cube::bounds(rect);
+        let dock_rect = Navigation::dock_bounds(rect);
         let cube_visible = self.nav.mode != navigation::Mode::Game;
-        let over_cube = cube_visible
-            && ui.input(|i| {
-                i.pointer
-                    .latest_pos()
-                    .is_some_and(|p| cube_rect.contains(p))
-            });
+        let over_overlay = ui.input(|i| {
+            i.pointer
+                .latest_pos()
+                .is_some_and(|p| (cube_visible && cube_rect.contains(p)) || dock_rect.contains(p))
+        });
         self.nav.select_part(self.tree.parts.selected);
         let mut response = ui.interact(rect, Id::unique("viewport"), Sense::click_and_drag());
-        if over_cube {
+        if over_overlay {
             response = ui.interact(
                 egui::Rect::NOTHING,
                 Id::unique("viewport-blocked"),
@@ -875,6 +908,12 @@ impl App {
                 });
         }
         if self.layout.right {
+            let tab_name = match self.layout.tab {
+                panels::Tab::View => "View",
+                panels::Tab::Display => "Display",
+                panels::Tab::Lighting => "Lighting",
+                panels::Tab::Online => "Online",
+            };
             egui::Panel::right("properties-panel")
                 .resizable(true)
                 .default_size(panels::RIGHT_WIDTH)
@@ -892,25 +931,28 @@ impl App {
                             }
                         });
                     });
+                    ui.separator();
                     egui::ScrollArea::vertical().show(ui, |ui| {
-                        if let Some((scene, _, _)) = &self.scene {
-                            ui.label(eyebrow("Selection"));
-                            self.tree.part_details(ui, scene, &self.textures);
-                            ui.separator();
+                        ui.add_space(number("space.1"));
+                        if self.inspector_camera {
+                            ui.label(eyebrow("Camera"));
+                            ui.add_space(number("space.1"));
+                            camera_panel::show(ui, &mut self.nav);
+                        } else {
+                            if let Some((scene, _, _)) = &self.scene {
+                                ui.label(eyebrow("Selection"));
+                                self.tree.part_details(ui, scene, &self.textures);
+                                ui.separator();
+                            }
+                            ui.label(eyebrow(tab_name));
+                            look::details(
+                                ui,
+                                self.layout.tab,
+                                &mut self.lighting,
+                                &mut self.display,
+                                &mut self.stats,
+                            );
                         }
-                        ui.label(eyebrow(match self.layout.tab {
-                            panels::Tab::View => "View",
-                            panels::Tab::Display => "Display",
-                            panels::Tab::Lighting => "Lighting",
-                            panels::Tab::Online => "Online",
-                        }));
-                        look::details(
-                            ui,
-                            self.layout.tab,
-                            &mut self.lighting,
-                            &mut self.display,
-                            &mut self.stats,
-                        );
                     });
                 });
         } else {
@@ -996,17 +1038,28 @@ impl App {
             A::FrameModel => self.nav.frame_model(),
             A::HomeView => self.nav.cube_action(view_cube::Action::Home),
             A::StandardView(dir) => self.nav.cube_action(view_cube::Action::Direction(dir)),
-            A::ToggleGrid => self.show_grid = !self.show_grid,
+            A::ToggleGrid => {
+                self.inspector_camera = false;
+                self.show_grid = !self.show_grid;
+            }
             A::ToggleShadows => {
+                self.inspector_camera = false;
                 self.lighting.shadows = match self.lighting.shadows {
                     vitrine_render::Shadows::Off => vitrine_render::Shadows::Soft,
                     _ => vitrine_render::Shadows::Off,
-                }
+                };
             }
-            A::ToggleAo => self.lighting.ao = !self.lighting.ao,
-            A::ToggleSky => self.lighting.sky = !self.lighting.sky,
+            A::ToggleAo => {
+                self.inspector_camera = false;
+                self.lighting.ao = !self.lighting.ao;
+            }
+            A::ToggleSky => {
+                self.inspector_camera = false;
+                self.lighting.sky = !self.lighting.sky;
+            }
             A::ToggleRibbon => self.layout.ribbon = !self.layout.ribbon,
             A::Display(d) => {
+                self.inspector_camera = false;
                 if d != self.display
                     && (self.wireframe_supported
                         || !matches!(d, vitrine_render::Display::Wireframe { .. }))
@@ -1015,15 +1068,23 @@ impl App {
                 }
             }
             A::HideBackEdges => {
+                self.inspector_camera = false;
                 if let vitrine_render::Display::Wireframe { cull_back } = &mut self.display {
                     *cull_back = !*cull_back;
                 }
             }
-            A::Lighting(p) => self.lighting = vitrine_render::Lighting::preset(p),
+            A::Lighting(p) => {
+                self.inspector_camera = false;
+                self.lighting = vitrine_render::Lighting::preset(p);
+            }
             A::ScenePanel => self.layout.left = !self.layout.left,
             A::PropertiesPanel => self.layout.right = !self.layout.right,
+            A::FocusTabProperties => self.inspector_camera = false,
             A::MeshyPanel => self.meshy_open = !self.meshy_open,
-            A::Statistics => self.stats = !self.stats,
+            A::Statistics => {
+                self.inspector_camera = false;
+                self.stats = !self.stats;
+            }
             A::Shortcuts => {
                 self.settings_open = true;
                 self.show_shortcuts = true;
@@ -1066,7 +1127,7 @@ impl eframe::App for App {
     }
 
     fn save(&mut self, storage: &mut dyn eframe::Storage) {
-        eframe::set_value(storage, CAP_SETTINGS_KEY, &self.nav.cap_settings);
+        save_input_settings(&self.nav, storage);
         eframe::set_value(storage, STATS_KEY, &self.stats);
         eframe::set_value(storage, panels::LAYOUT_KEY, &self.layout);
         eframe::set_value(storage, RECENT_KEY, &self.recent);
@@ -1095,6 +1156,7 @@ impl eframe::App for App {
             stats: self.stats,
             meshy: self.meshy_open,
         };
+        let prev_tab = self.layout.tab;
         let actions = egui::Panel::top("ribbon")
             .resizable(false)
             .frame(
@@ -1105,7 +1167,20 @@ impl eframe::App for App {
             )
             .show(ui, |ui| ribbon::show(ui, &mut self.layout, &state))
             .inner;
+        if self.layout.tab != prev_tab {
+            self.inspector_camera = false;
+        }
         for action in actions {
+            if ribbon_action_focuses_tab(&action) {
+                if action == commands::Action::PropertiesPanel
+                    && self.layout.right
+                    && self.inspector_camera
+                {
+                    self.inspector_camera = false;
+                    continue;
+                }
+                self.inspector_camera = false;
+            }
             self.apply(action, &ctx);
         }
         self.docked(ui);
@@ -1117,10 +1192,9 @@ impl eframe::App for App {
         if let Some(o) = self.tree.orient_request.take() {
             self.reorient(o);
         }
-        self.nav.mode_pill(
-            &ctx,
-            view.center_bottom() - egui::vec2(0.0, number("space.4")),
-        );
+        if self.nav.mode_pill(&ctx, view).open_camera_settings {
+            open_camera_inspector(&mut self.layout, &mut self.inspector_camera);
+        }
         self.precision_sheet(&ctx);
         for event in self.meshy.show(&ctx, &mut self.meshy_open, view) {
             match event {
@@ -1130,20 +1204,20 @@ impl eframe::App for App {
                 }
             }
         }
-        let (live, connected) = (self.nav.cap_live, self.nav.cap_connected());
-        settings::window(
+        let settings_out = settings::window(
             &ctx,
             &mut self.settings_open,
             settings::Settings {
-                cap: &mut self.nav.cap_settings,
-                live,
-                connected,
                 host: self.host.as_mut().ok(),
                 plugin_notes: &mut self.plugin_notes,
                 stats: &mut self.stats,
                 show_shortcuts: std::mem::take(&mut self.show_shortcuts),
             },
         );
+        if settings_out.open_camera_settings {
+            self.settings_open = false;
+            open_camera_inspector(&mut self.layout, &mut self.inspector_camera);
+        }
         #[cfg(target_os = "macos")]
         {
             self.menu.set_recent(&self.recent);
@@ -1246,5 +1320,181 @@ mod save_tests {
             serde_json::from_str::<precision::Choice>(&text).unwrap(),
             choice
         );
+    }
+
+    #[derive(Default)]
+    struct MemStorage(std::collections::HashMap<String, String>);
+    impl eframe::Storage for MemStorage {
+        fn get_string(&self, key: &str) -> Option<String> {
+            self.0.get(key).cloned()
+        }
+        fn set_string(&mut self, key: &str, value: String) {
+            self.0.insert(key.into(), value);
+        }
+        fn remove_string(&mut self, key: &str) {
+            self.0.remove(key);
+        }
+        fn flush(&mut self) {}
+    }
+
+    #[test]
+    fn camera_gamepad_and_cap_settings_round_trip_and_preserve_legacy_v2() {
+        use eframe::Storage;
+        let mut st = MemStorage::default();
+        let mut custom = Navigation::new();
+        custom.camera_settings = navigation::camera_settings::CameraSettings {
+            upright_lock: false,
+            zoom_invert: true,
+            zoom_speed: 2.25,
+            dolly_invert: true,
+            dolly_speed: 0.5,
+        };
+        custom.gamepad_settings = gamepad::GamepadSettings {
+            swap_sticks: true,
+            invert_rotate_x: true,
+            invert_rotate_y: true,
+            invert_pan_x: false,
+            invert_pan_y: true,
+            invert_zoom: true,
+            rotate_speed: 1.5,
+            pan_speed: 2.0,
+            zoom_speed: 0.75,
+            deadzone: 0.25,
+        };
+        custom.cap_settings.scale = navigation::cap_settings::SpeedScale::Absolute;
+        custom.cap_settings.axes[1].reversed = true;
+        save_input_settings(&custom, &mut st);
+
+        let mut loaded = Navigation::new();
+        load_input_settings(&mut loaded, Some(&st));
+        assert_eq!(loaded.camera_settings, custom.camera_settings);
+        assert_eq!(loaded.gamepad_settings, custom.gamepad_settings);
+        assert_eq!(loaded.cap_settings, custom.cap_settings);
+
+        // Legacy storage from an older build containing only `cap_settings.v2`.
+        let mut legacy = MemStorage::default();
+        eframe::set_value(&mut legacy, CAP_SETTINGS_KEY, &custom.cap_settings);
+        let mut from_legacy = Navigation::new();
+        load_input_settings(&mut from_legacy, Some(&legacy));
+        assert_eq!(from_legacy.cap_settings, custom.cap_settings);
+        assert_eq!(
+            from_legacy.camera_settings,
+            navigation::camera_settings::CameraSettings::default()
+        );
+        assert_eq!(
+            from_legacy.gamepad_settings,
+            gamepad::GamepadSettings::default()
+        );
+
+        // Out-of-range values are sanitized on load, and corrupted keys fall back safely.
+        // eframe::get_value uses RON format for storage persistence.
+        let mut dirty = MemStorage::default();
+        eframe::set_value(&mut dirty, CAP_SETTINGS_KEY, &custom.cap_settings);
+        dirty.set_string(
+            CAMERA_SETTINGS_KEY,
+            "(zoom_invert:true,zoom_speed:99.0)".into(),
+        );
+        dirty.set_string(GAMEPAD_SETTINGS_KEY, "not-valid-ron".into());
+        let mut sanitized = Navigation::new();
+        load_input_settings(&mut sanitized, Some(&dirty));
+        assert_eq!(sanitized.cap_settings, custom.cap_settings);
+        assert!(sanitized.camera_settings.upright_lock);
+        assert!(sanitized.camera_settings.zoom_invert);
+        assert_eq!(sanitized.camera_settings.zoom_speed, 4.0);
+        assert_eq!(
+            sanitized.gamepad_settings,
+            gamepad::GamepadSettings::default()
+        );
+        // Non-finite 3D mouse speeds are sanitized on load.
+        let mut bad_cap = custom.cap_settings.clone();
+        bad_cap.axes[0].full_speed = f32::NAN;
+        bad_cap.axes[3].full_speed = f32::INFINITY;
+        let mut cap_dirty = MemStorage::default();
+        eframe::set_value(&mut cap_dirty, CAP_SETTINGS_KEY, &bad_cap);
+        let mut cap_loaded = Navigation::new();
+        load_input_settings(&mut cap_loaded, Some(&cap_dirty));
+        assert!(
+            cap_loaded
+                .cap_settings
+                .axes
+                .iter()
+                .all(|a| a.full_speed.is_finite())
+        );
+    }
+
+    #[test]
+    fn camera_inspector_opens_collapsed_properties_panel() {
+        let mut layout = panels::Layout::default();
+        let mut inspector_camera = false;
+        assert!(!layout.right);
+        open_camera_inspector(&mut layout, &mut inspector_camera);
+        assert!(layout.right);
+        assert!(inspector_camera);
+    }
+
+    #[test]
+    fn clicking_same_ribbon_tab_returns_properties_from_camera() {
+        let ctx = egui::Context::default();
+        vitrine_theme::apply(&ctx);
+        let lighting = vitrine_render::Lighting::default();
+        let state = ribbon::State {
+            has_model: true,
+            display: vitrine_render::Display::Textured,
+            wireframe_ok: true,
+            lighting: &lighting,
+            show_grid: true,
+            stats: false,
+            meshy: false,
+        };
+        let mut layout = panels::Layout {
+            tab: panels::Tab::View,
+            ..panels::Layout::default()
+        };
+        let mut actions = Vec::new();
+        // First pass lays out the View tab at the top-left of the ribbon.
+        for pressed in [None, Some(true), Some(false)] {
+            let events = match pressed {
+                Some(p) => vec![
+                    egui::Event::PointerMoved(egui::pos2(24.0, 14.0)),
+                    egui::Event::PointerButton {
+                        pos: egui::pos2(24.0, 14.0),
+                        button: egui::PointerButton::Primary,
+                        pressed: p,
+                        modifiers: egui::Modifiers::NONE,
+                    },
+                ],
+                None => vec![],
+            };
+            let raw = egui::RawInput {
+                screen_rect: Some(egui::Rect::from_min_size(
+                    egui::Pos2::ZERO,
+                    egui::vec2(800.0, 500.0),
+                )),
+                events,
+                ..Default::default()
+            };
+            let mut out = ctx.run_ui(raw, |ui| {
+                let a = egui::Panel::top("ribbon")
+                    .show(ui, |ui| ribbon::show(ui, &mut layout, &state))
+                    .inner;
+                actions.extend(a);
+            });
+            out.textures_delta.clear();
+        }
+        assert!(
+            actions.contains(&commands::Action::FocusTabProperties),
+            "clicking the active ribbon tab must emit FocusTabProperties: {actions:?}"
+        );
+        // Any ribbon tool action (e.g., Lighting preset, Shadows, Display) returns Properties
+        // focus to the active ribbon tool, while collapsing the ribbon does not steal focus.
+        assert!(ribbon_action_focuses_tab(&commands::Action::Lighting(
+            vitrine_render::Preset::Studio
+        )));
+        assert!(ribbon_action_focuses_tab(&commands::Action::ToggleShadows));
+        assert!(ribbon_action_focuses_tab(&commands::Action::Display(
+            vitrine_render::Display::Textured
+        )));
+        assert!(ribbon_action_focuses_tab(&commands::Action::FrameModel));
+        assert!(!ribbon_action_focuses_tab(&commands::Action::ToggleRibbon));
     }
 }

@@ -26,6 +26,8 @@ pub enum Action {
     ToggleSky,
     ScenePanel,
     PropertiesPanel,
+    /// Return the right Properties panel from Camera settings to the active ribbon tab (031).
+    FocusTabProperties,
     /// Show or hide the Meshy library overlay (029).
     MeshyPanel,
     ToggleRibbon,

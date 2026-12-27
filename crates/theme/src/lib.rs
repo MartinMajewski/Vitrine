@@ -121,6 +121,7 @@ pub mod icons {
     pub const LIGHTBULB: &str = "\u{e2dc}";
     pub const CIRCLE_DASHED: &str = "\u{e602}";
     pub const CUBE_FOCUS: &str = "\u{ed0a}";
+    pub const GEAR: &str = "\u{e270}";
     pub const SLIDERS: &str = "\u{e432}";
     pub const X: &str = "\u{e4f6}";
 }
@@ -177,6 +178,7 @@ mod tests {
     #[test]
     fn tokens_resolve() {
         assert_eq!(color("core.accent"), Color32::from_rgb(0xe5, 0, 0));
+        assert_eq!(icons::GEAR, "\u{e270}");
         assert_eq!(color("ramp.ice.200"), color("core.line"));
         assert_eq!(number("radius.lg"), 14.0);
         // Every colour the app uses must exist.
