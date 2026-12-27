@@ -32,7 +32,7 @@ The user views a 3D model in Free mode (the default orbit camera mode) and contr
 2. **Given** Free mode with upright horizontal lock enabled, **When** the user orbits horizontally and vertically (including past steep elevations), **Then** the horizon stays level with world up and the view does not roll unintentionally.
 3. **Given** Free mode with upright horizontal lock disabled, **When** the user drags diagonally or rolls with a 3D mouse, **Then** the camera rotates freely like a trackball and can roll.
 4. **Given** a rolled camera orientation in Free mode, **When** the user activates the reset upright button, **Then** the camera levels its up axis to world +Z while preserving the current target, viewing direction (or closest non-degenerate pole convention), and distance.
-5. **Given** Free mode, **When** the user toggles the zoom invert checkbox and scrolls, pinches, or uses zoom keys/triggers, **Then** zoom direction reverses immediately and remains inverted until unchecked.
+5. **Given** Free mode, **When** the user toggles the zoom invert checkbox and scrolls or pinches, **Then** pointer zoom direction reverses immediately and remains inverted until unchecked (while `+`/`−` keys keep semantic zoom in/out and Gamepad triggers follow Gamepad's own invert toggle).
 
 ---
 
@@ -90,7 +90,7 @@ From any camera mode's sub-menu, the user clicks the cog settings button to open
 - **FR-001**: Free mode (orbit around pivot) MUST remain the default navigation mode on launch.
 - **FR-002**: Free mode MUST provide an **Upright horizontal lock** checkbox, enabled (ON) by default, that constrains camera rotation (mouse drag, arrow keys, gamepad, and 3D mouse) to stay upright around the world up axis (+Z) when enabled, and permits unconstrained trackball roll when disabled.
 - **FR-003**: Free mode MUST provide a **Reset upright** button that removes camera roll and realigns screen up with world +Z while preserving the camera's target, distance, and viewing direction (respecting pole conventions when looking vertically).
-- **FR-004**: Free mode MUST provide a **Zoom invert** checkbox (OFF by default) that reverses the direction of scroll, pinch, `+`/`−`, and zoom triggers.
+- **FR-004**: Free mode MUST provide a **Zoom invert** checkbox (OFF by default) that reverses the direction of pointer scroll and pinch zoom gestures (while `+`/`−` keys remain semantic zoom in/out and gamepad triggers use Gamepad's independent invert setting).
 - **FR-005**: The camera mode switcher MUST be a two-row floating dock centered at the bottom of the 3D viewport above the status bar: row 1 selects the camera mode (`Free`, `Turntable`, `Game`) and row 2 directly underneath always displays the contextual sub-menu for the active mode.
 - **FR-006**: Every camera mode sub-menu (Free, Turntable, Game) MUST include a cog settings button that expands the right-side Properties inspector panel (if collapsed) and switches it to the Camera settings view.
 - **FR-007**: In Turntable mode, the sub-menu row underneath the camera modes MUST host Turntable's Spin toggle and the cog settings button (removing the inline Spin toggle from row 1).
