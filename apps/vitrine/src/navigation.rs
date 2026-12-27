@@ -1,9 +1,10 @@
 //! Camera modes (free, turntable, game), their input, and the game-mode overlays.
 
+pub mod camera_settings;
 pub mod cap_settings;
 mod space_mouse;
 
-use crate::gamepad::{Gamepads, PadState};
+use crate::gamepad::{GamepadSettings, Gamepads, PadState};
 use eframe::egui::{
     self, Align2, Frame, Id, Key, Pos2, Rect, Response, RichText, Shape, Stroke, Vec2,
     ViewportCommand,
@@ -14,7 +15,12 @@ use space_mouse::{MouseState, SpaceMouse};
 use vitrine_physics::{PlayerInput, World};
 use vitrine_render::{OrbitCamera, first_person_proj, first_person_view};
 use vitrine_scene::Scene;
-use vitrine_theme::color;
+use vitrine_theme::{color, icons, number};
+
+#[derive(Clone, Copy, Default, PartialEq, Eq, Debug)]
+pub struct DockAction {
+    pub open_camera_settings: bool,
+}
 
 #[derive(Clone, Copy, PartialEq, Debug)]
 pub enum Mode {
@@ -43,6 +49,10 @@ pub struct Navigation {
     cap: MouseState,
     /// Per-axis 3D mouse settings (saved by the app).
     pub cap_settings: cap_settings::CapSettings,
+    /// Camera upright lock and zoom/dolly preferences (saved by the app).
+    pub camera_settings: camera_settings::CameraSettings,
+    /// Gamepad stick/trigger mapping, inversion, speed, and deadzone preferences (saved by the app).
+    pub gamepad_settings: GamepadSettings,
     /// The cap's axes after the settings, -1..1, for the Settings window's live meters.
     pub cap_live: [f32; 6],
     bounds: Option<(Vec3, Vec3)>,
@@ -71,6 +81,8 @@ impl Navigation {
             space_mouse: None,
             cap: MouseState::default(),
             cap_settings: cap_settings::CapSettings::default(),
+            camera_settings: camera_settings::CameraSettings::default().sanitized(),
+            gamepad_settings: GamepadSettings::default().sanitized(),
             cap_live: [0.0; 6],
             bounds: None,
             pivot: Vec3::ZERO,
@@ -204,6 +216,19 @@ impl Navigation {
         self.locked = None;
     }
 
+    /// Removes camera roll and levels screen up to world +Z without clearing focus lock.
+    pub fn level_upright(&mut self) {
+        self.fly_to(OrbitCamera::level_upright);
+    }
+
+    /// Sets Free mode's upright horizontal lock; enabling it smoothly levels any current roll.
+    pub fn set_upright_lock(&mut self, locked: bool) {
+        self.camera_settings.upright_lock = locked;
+        if locked {
+            self.level_upright();
+        }
+    }
+
     /// What the camera turns around this frame. Turntable: always the model centre (and the
     /// target follows it); Free: the locked part, else the last pivot.
     fn frame_pivot(&mut self) -> Vec3 {
@@ -297,14 +322,27 @@ impl Navigation {
 
     /// Handles input for the viewport `response` and returns the matrices to draw with.
     pub fn update(&mut self, ui: &egui::Ui, response: &Response, rect: Rect) -> View {
-        let ctx = ui.ctx().clone();
-        let dt = ui.input(|i| i.stable_dt).min(0.1);
-        self.pad = self.pads.poll();
-        let wake = ctx.clone();
-        self.cap = self
+        let pad = self.pads.poll(&self.gamepad_settings);
+        let wake = ui.ctx().clone();
+        let cap = self
             .space_mouse
             .get_or_insert_with(|| SpaceMouse::start(move || wake.request_repaint()))
             .poll();
+        self.update_with_devices(ui, response, rect, pad, cap)
+    }
+
+    fn update_with_devices(
+        &mut self,
+        ui: &egui::Ui,
+        response: &Response,
+        rect: Rect,
+        pad: PadState,
+        cap: MouseState,
+    ) -> View {
+        let ctx = ui.ctx().clone();
+        let dt = ui.input(|i| i.stable_dt).min(0.1);
+        self.pad = pad;
+        self.cap = cap;
         let shaped = self.cap_settings.apply([
             self.cap.translation.x,
             self.cap.translation.y,
@@ -361,6 +399,9 @@ impl Navigation {
         }
 
         let mut input = PlayerInput::default();
+        let pad_moving = self.pad.left != glam::Vec2::ZERO
+            || self.pad.right != glam::Vec2::ZERO
+            || self.pad.zoom != 0.0;
         match self.mode {
             Mode::Free | Mode::Turntable => {
                 // Any hand on the camera takes over from a flight where it is.
@@ -376,7 +417,7 @@ impl Navigation {
                     .into_iter()
                     .any(keys);
                 self.interrupt_flight(
-                    response.dragged() || scrolled || arrows || cap_moving_now(&cap),
+                    response.dragged() || scrolled || arrows || cap_moving_now(&cap) || pad_moving,
                 );
                 if self.fly.is_some() {
                     self.advance_flight(dt);
@@ -396,14 +437,15 @@ impl Navigation {
                 rotate += glam::vec2(self.pad.right.x, -self.pad.right.y) * 360.0 * dt;
                 let old_orientation = self.orbit.orientation;
                 let pivot = self.frame_pivot();
-                if self.mode == Mode::Free {
+                if self.mode == Mode::Free && !self.camera_settings.upright_lock {
                     self.orbit.trackball(rotate);
                     self.orbit.orientation = space_mouse::orbit_turn(
                         self.orbit.orientation,
                         Vec3::new(motion.pitch, motion.yaw, motion.roll),
                     );
                 } else {
-                    if self.spin
+                    if self.mode == Mode::Turntable
+                        && self.spin
                         && !response.dragged()
                         && self.pad.right == glam::Vec2::ZERO
                         && !motion.turns()
@@ -413,8 +455,8 @@ impl Navigation {
                     if rotate != glam::Vec2::ZERO {
                         self.orbit.turntable(rotate);
                     }
-                    let (yaw, pitch) = self.orbit.yaw_pitch();
                     if motion.yaw != 0. || motion.pitch != 0. {
+                        let (yaw, pitch) = self.orbit.yaw_pitch();
                         self.orbit
                             .set_yaw_pitch(yaw + motion.yaw, pitch + motion.pitch);
                     }
@@ -424,7 +466,8 @@ impl Navigation {
                 self.orbit.orbit_about(pivot, turn);
                 self.pivot = pivot;
                 let before_pan = self.orbit.target;
-                self.orbit.dolly(motion.forward);
+                self.orbit
+                    .dolly(self.camera_settings.scale_dolly(motion.forward));
                 if self.pans() {
                     self.orbit.slide(motion.slide);
                     if response.dragged_by(egui::PointerButton::Secondary)
@@ -445,13 +488,16 @@ impl Navigation {
                 }
                 let mut zoom = self.pad.zoom * 900.0 * dt;
                 if response.hovered() {
-                    zoom += ui.input(|i| i.smooth_scroll_delta.y + (i.zoom_delta() - 1.0) * 400.0);
+                    let pointer_zoom =
+                        ui.input(|i| i.smooth_scroll_delta.y + (i.zoom_delta() - 1.0) * 400.0);
+                    zoom += self.camera_settings.scale_pointer_zoom(pointer_zoom);
                 }
                 if !ctx.egui_wants_keyboard_input() {
-                    zoom += (keys(Key::Plus) as i8 + keys(Key::Equals) as i8
+                    let key_zoom = (keys(Key::Plus) as i8 + keys(Key::Equals) as i8
                         - keys(Key::Minus) as i8) as f32
                         * 600.0
                         * dt;
+                    zoom += self.camera_settings.scale_key_zoom(key_zoom);
                 }
                 self.orbit.zoom(zoom);
             }
@@ -497,9 +543,6 @@ impl Navigation {
                 .is_some_and(|(lo, _)| lo.z + self.world.model_offset().z > 1e-3);
         // The 3D mouse driver wakes the UI on every event, so a resting cap needs no frames.
         let cap_moving = cap.translation != Vec3::ZERO || cap.rotation != Vec3::ZERO;
-        let pad_moving = self.pad.left != glam::Vec2::ZERO
-            || self.pad.right != glam::Vec2::ZERO
-            || self.pad.zoom != 0.0;
         let spinning = self.mode == Mode::Turntable && self.spin;
         if self.mode == Mode::Game || spinning || cap_moving || pad_moving || falling {
             ctx.request_repaint();
@@ -526,46 +569,227 @@ impl Navigation {
         }
     }
 
-    /// The mode buttons, centred with their bottom edge at `at` (the 3D view's bottom centre).
-    pub fn mode_pill(&mut self, ctx: &egui::Context, at: Pos2) {
-        let pill = vitrine_theme::number("radius.pill").min(255.0) as u8;
-        egui::Area::new(Id::unique("mode-pill"))
+    /// Two-row floating camera dock centered at the bottom of `viewport`: row 1 selects
+    /// `Free | Turntable | Game`, and row 2 directly underneath shows contextual mode controls
+    /// plus a cog settings button that opens Camera settings in the right Properties panel.
+    pub fn mode_pill(&mut self, ctx: &egui::Context, viewport: Rect) -> DockAction {
+        self.mode_pill_with_rect(ctx, viewport).0
+    }
+
+    pub(crate) fn mode_pill_with_rect(
+        &mut self,
+        ctx: &egui::Context,
+        viewport: Rect,
+    ) -> (DockAction, Rect) {
+        let mut action = DockAction::default();
+        let pill = number("radius.pill").min(255.0) as u8;
+        let dock_radius = number("radius.lg").min(255.0) as u8;
+        let sub_size = number("typography.size.xs");
+        let margin = Vec2::new(6.0, 5.0);
+        let max_inner_w = (viewport.width() - number("space.3") - margin.x * 2.0 - 2.0).max(150.0);
+        let compact_free = self.mode == Mode::Free && max_inner_w < 290.0;
+        // Clear the bottom-left axis indicator and scale bar when the viewport is narrow.
+        let bottom_offset = if self.mode != Mode::Game && viewport.width() < 680.0 {
+            number("space.7") + number("space.2")
+        } else {
+            number("space.4")
+        };
+        let at = viewport.center_bottom() - egui::vec2(0.0, bottom_offset);
+        let size_id = Id::unique(("mode-dock-widths", self.mode as u8, compact_free));
+        let prev = ctx
+            .data(|d| d.get_temp::<[f32; 3]>(size_id))
+            .unwrap_or([0.0; 3]);
+        let target_w = prev.into_iter().fold(0.0_f32, f32::max).min(max_inner_w);
+
+        let area = egui::Area::new(Id::unique("mode-pill"))
             .pivot(Align2::CENTER_BOTTOM)
             .fixed_pos(at)
             .show(ctx, |ui| {
                 Frame::new()
                     .fill(color("core.panel"))
                     .stroke((1.0, color("semantic.border")))
-                    .corner_radius(pill)
-                    .inner_margin(Vec2::new(4.0, 4.0))
+                    .corner_radius(dock_radius)
+                    .inner_margin(margin)
                     .show(ui, |ui| {
-                        ui.horizontal(|ui| {
-                            for (mode, label, key) in [
-                                (Mode::Free, "Free", "1"),
-                                (Mode::Turntable, "Turntable", "2"),
-                                (Mode::Game, "Game", "3"),
-                            ] {
-                                let r = ui
-                                    .add(
-                                        egui::Button::selectable(self.mode == mode, label)
-                                            .corner_radius(pill),
-                                    )
-                                    .on_hover_text(format!("Key {key}"));
-                                if r.clicked() && self.mode != mode {
-                                    self.set_mode(mode, ctx);
+                        let mut widths = [0.0_f32; 3];
+                        let r1 = ui.horizontal(|ui| {
+                            let pad = ((target_w - prev[0]) * 0.5).max(0.0);
+                            if prev[0] > 0.0 && pad > 0.5 {
+                                ui.add_space(pad);
+                            }
+                            let inner = ui.horizontal(|ui| {
+                                ui.spacing_mut().item_spacing.x = number("space.1");
+                                for (mode, label, key) in [
+                                    (Mode::Free, "Free", "1"),
+                                    (Mode::Turntable, "Turntable", "2"),
+                                    (Mode::Game, "Game", "3"),
+                                ] {
+                                    let r = ui
+                                        .add(
+                                            egui::Button::selectable(self.mode == mode, label)
+                                                .corner_radius(pill),
+                                        )
+                                        .on_hover_text(format!("Key {key}"));
+                                    if r.clicked() && self.mode != mode {
+                                        self.set_mode(mode, ctx);
+                                    }
                                 }
-                            }
-                            if self.mode == Mode::Turntable {
-                                ui.separator();
-                                ui.add(
-                                    egui::Button::selectable(self.spin, "Spin").corner_radius(pill),
-                                )
-                                .clicked()
-                                .then(|| self.spin = !self.spin);
-                            }
+                            });
+                            widths[0] = inner.response.rect.width();
                         });
+                        ui.add_space(number("space.1") + 1.0);
+                        let r2_top;
+                        let mut span = r1.response.rect;
+                        if compact_free {
+                            let r2a = ui.horizontal(|ui| {
+                                let pad = ((target_w - prev[1]) * 0.5).max(0.0);
+                                if prev[1] > 0.0 && pad > 0.5 {
+                                    ui.add_space(pad);
+                                }
+                                let inner = ui.horizontal(|ui| {
+                                    ui.spacing_mut().item_spacing.x = 6.0;
+                                    let mut upright = self.camera_settings.upright_lock;
+                                    if ui
+                                        .checkbox(
+                                            &mut upright,
+                                            RichText::new("Upright lock").size(sub_size),
+                                        )
+                                        .on_hover_text("Keep the horizon level with world +Z")
+                                        .changed()
+                                    {
+                                        self.set_upright_lock(upright);
+                                    }
+                                    if ui
+                                        .button(RichText::new("Reset up").size(sub_size))
+                                        .on_hover_text("Level the camera horizon to world +Z")
+                                        .clicked()
+                                    {
+                                        self.level_upright();
+                                    }
+                                });
+                                widths[1] = inner.response.rect.width();
+                            });
+                            r2_top = r2a.response.rect.top();
+                            span = span.union(r2a.response.rect);
+                            let r2b = ui.horizontal(|ui| {
+                                let pad = ((target_w - prev[2]) * 0.5).max(0.0);
+                                if prev[2] > 0.0 && pad > 0.5 {
+                                    ui.add_space(pad);
+                                }
+                                let inner = ui.horizontal(|ui| {
+                                    ui.spacing_mut().item_spacing.x = 6.0;
+                                    ui.checkbox(
+                                        &mut self.camera_settings.zoom_invert,
+                                        RichText::new("Invert zoom").size(sub_size),
+                                    )
+                                    .on_hover_text("Reverse scroll wheel and pinch zoom direction");
+                                    ui.separator();
+                                    if ui
+                                        .button(
+                                            RichText::new(icons::GEAR)
+                                                .size(number("typography.size.sm")),
+                                        )
+                                        .on_hover_text("Open Camera settings in Properties")
+                                        .clicked()
+                                    {
+                                        action.open_camera_settings = true;
+                                    }
+                                });
+                                widths[2] = inner.response.rect.width();
+                            });
+                            span = span.union(r2b.response.rect);
+                        } else {
+                            let r2 = ui.horizontal(|ui| {
+                                let pad = ((target_w - prev[1]) * 0.5).max(0.0);
+                                if prev[1] > 0.0 && pad > 0.5 {
+                                    ui.add_space(pad);
+                                }
+                                let inner = ui.horizontal(|ui| {
+                                    ui.spacing_mut().item_spacing.x = 6.0;
+                                    match self.mode {
+                                        Mode::Free => {
+                                            let mut upright = self.camera_settings.upright_lock;
+                                            if ui
+                                                .checkbox(
+                                                    &mut upright,
+                                                    RichText::new("Upright lock").size(sub_size),
+                                                )
+                                                .on_hover_text(
+                                                    "Keep the horizon level with world +Z",
+                                                )
+                                                .changed()
+                                            {
+                                                self.set_upright_lock(upright);
+                                            }
+                                            if ui
+                                                .button(RichText::new("Reset up").size(sub_size))
+                                                .on_hover_text(
+                                                    "Level the camera horizon to world +Z",
+                                                )
+                                                .clicked()
+                                            {
+                                                self.level_upright();
+                                            }
+                                            ui.checkbox(
+                                                &mut self.camera_settings.zoom_invert,
+                                                RichText::new("Invert zoom").size(sub_size),
+                                            )
+                                            .on_hover_text(
+                                                "Reverse scroll wheel and pinch zoom direction",
+                                            );
+                                        }
+                                        Mode::Turntable => {
+                                            if ui
+                                                .add(
+                                                    egui::Button::selectable(
+                                                        self.spin,
+                                                        RichText::new("Spin").size(sub_size),
+                                                    )
+                                                    .corner_radius(pill),
+                                                )
+                                                .on_hover_text("Spin the model automatically")
+                                                .clicked()
+                                            {
+                                                self.spin = !self.spin;
+                                            }
+                                        }
+                                        Mode::Game => {
+                                            ui.label(
+                                                RichText::new("First-person")
+                                                    .size(sub_size)
+                                                    .color(color("core.muted")),
+                                            );
+                                        }
+                                    }
+                                    ui.separator();
+                                    if ui
+                                        .button(
+                                            RichText::new(icons::GEAR)
+                                                .size(number("typography.size.sm")),
+                                        )
+                                        .on_hover_text("Open Camera settings in Properties")
+                                        .clicked()
+                                    {
+                                        action.open_camera_settings = true;
+                                    }
+                                });
+                                widths[1] = inner.response.rect.width();
+                            });
+                            r2_top = r2.response.rect.top();
+                            span = span.union(r2.response.rect);
+                        }
+                        let line_y = (r1.response.rect.bottom() + r2_top) * 0.5;
+                        ui.painter().line_segment(
+                            [
+                                egui::pos2(span.left(), line_y),
+                                egui::pos2(span.right(), line_y),
+                            ],
+                            Stroke::new(1.0, color("semantic.border")),
+                        );
+                        ctx.data_mut(|d| d.insert_temp(size_id, widths));
                     });
             });
+        (action, area.response.rect)
     }
 
     /// Crosshair and minimap while in game mode.
@@ -824,5 +1048,581 @@ mod focus_tests {
         assert_eq!(nav.locked_point(), None);
         nav.set_mode(Mode::Free, &ctx);
         assert_eq!(nav.locked, None);
+    }
+
+    fn run_viewport_frame(
+        ctx: &egui::Context,
+        nav: &mut Navigation,
+        events: Vec<egui::Event>,
+        pad: PadState,
+        cap: MouseState,
+    ) {
+        let rect = Rect::from_min_size(Pos2::ZERO, Vec2::new(800.0, 600.0));
+        let raw = egui::RawInput {
+            screen_rect: Some(rect),
+            predicted_dt: 1.0 / 60.0,
+            events,
+            ..Default::default()
+        };
+        let mut out = ctx.run_ui(raw, |ui| {
+            let response = ui.interact(rect, Id::unique("test-vp"), egui::Sense::click_and_drag());
+            let _ = nav.update_with_devices(ui, &response, rect, pad, cap);
+        });
+        out.textures_delta.clear();
+    }
+
+    fn assert_horizon_upright(cam: &OrbitCamera) {
+        assert!(
+            (cam.orientation * Vec3::X).z.abs() < 1e-4,
+            "horizon right vector tilted: {:?}",
+            cam.orientation * Vec3::X
+        );
+        assert!(
+            (cam.orientation * Vec3::Y).z > 0.0,
+            "screen up inverted: {:?}",
+            cam.orientation * Vec3::Y
+        );
+    }
+
+    #[test]
+    fn default_free_mode_starts_with_upright_lock_on() {
+        let nav = Navigation::new();
+        assert_eq!(nav.mode, Mode::Free);
+        assert!(nav.camera_settings.upright_lock);
+        assert_horizon_upright(&nav.orbit);
+    }
+
+    #[test]
+    fn upright_lock_keeps_horizon_level_across_all_inputs_and_preserves_focus_lock() {
+        let scene = Scene {
+            name: String::new(),
+            unit_meters: 0.001,
+            roots: vec![0],
+            nodes: vec![Node {
+                name: String::new(),
+                transform: Mat4::from_translation(Vec3::new(20., 40., 10.)),
+                meshes: vec![0],
+                children: vec![],
+            }],
+            meshes: vec![Mesh {
+                positions: vec![0., 0., 0., 10., 10., 10.],
+                ..Default::default()
+            }],
+            materials: vec![],
+            textures: vec![],
+        };
+        let ctx = egui::Context::default();
+        let mut nav = Navigation::new();
+        nav.reduce_motion = || true;
+        nav.set_scene(&scene);
+        nav.focus_part(&scene, (0, 0));
+        let locked_before = nav.locked;
+        assert!(locked_before.is_some());
+
+        // Warm up interaction widget ID.
+        run_viewport_frame(
+            &ctx,
+            &mut nav,
+            vec![],
+            PadState::default(),
+            MouseState::default(),
+        );
+
+        // 1. Diagonal mouse drag in Free mode with upright_lock = true.
+        let p0 = Pos2::new(400.0, 300.0);
+        let p1 = Pos2::new(485.0, 190.0);
+        let p2 = Pos2::new(340.0, 470.0);
+        run_viewport_frame(
+            &ctx,
+            &mut nav,
+            vec![
+                egui::Event::PointerMoved(p0),
+                egui::Event::PointerButton {
+                    pos: p0,
+                    button: egui::PointerButton::Primary,
+                    pressed: true,
+                    modifiers: egui::Modifiers::NONE,
+                },
+            ],
+            PadState::default(),
+            MouseState::default(),
+        );
+        run_viewport_frame(
+            &ctx,
+            &mut nav,
+            vec![egui::Event::PointerMoved(p1)],
+            PadState::default(),
+            MouseState::default(),
+        );
+        assert_horizon_upright(&nav.orbit);
+        run_viewport_frame(
+            &ctx,
+            &mut nav,
+            vec![
+                egui::Event::PointerMoved(p2),
+                egui::Event::PointerButton {
+                    pos: p2,
+                    button: egui::PointerButton::Primary,
+                    pressed: false,
+                    modifiers: egui::Modifiers::NONE,
+                },
+            ],
+            PadState::default(),
+            MouseState::default(),
+        );
+        assert_horizon_upright(&nav.orbit);
+
+        // 2. Keyboard diagonal arrows.
+        run_viewport_frame(
+            &ctx,
+            &mut nav,
+            vec![
+                egui::Event::Key {
+                    key: Key::ArrowRight,
+                    physical_key: None,
+                    pressed: true,
+                    repeat: false,
+                    modifiers: egui::Modifiers::NONE,
+                },
+                egui::Event::Key {
+                    key: Key::ArrowUp,
+                    physical_key: None,
+                    pressed: true,
+                    repeat: false,
+                    modifiers: egui::Modifiers::NONE,
+                },
+            ],
+            PadState::default(),
+            MouseState::default(),
+        );
+        assert_horizon_upright(&nav.orbit);
+        run_viewport_frame(
+            &ctx,
+            &mut nav,
+            vec![
+                egui::Event::Key {
+                    key: Key::ArrowRight,
+                    physical_key: None,
+                    pressed: false,
+                    repeat: false,
+                    modifiers: egui::Modifiers::NONE,
+                },
+                egui::Event::Key {
+                    key: Key::ArrowUp,
+                    physical_key: None,
+                    pressed: false,
+                    repeat: false,
+                    modifiers: egui::Modifiers::NONE,
+                },
+            ],
+            PadState::default(),
+            MouseState::default(),
+        );
+
+        // 3. Gamepad right-stick diagonal orbit (including steep elevation clamp).
+        for _ in 0..10 {
+            run_viewport_frame(
+                &ctx,
+                &mut nav,
+                vec![],
+                PadState {
+                    connected: true,
+                    right: glam::Vec2::new(0.8, -0.9),
+                    ..Default::default()
+                },
+                MouseState::default(),
+            );
+            assert_horizon_upright(&nav.orbit);
+        }
+
+        // 4. 3D mouse pitch + yaw + strong roll: roll is ignored while upright_lock is ON.
+        let before_yaw = nav.orbit.yaw_pitch().0;
+        run_viewport_frame(
+            &ctx,
+            &mut nav,
+            vec![],
+            PadState::default(),
+            MouseState {
+                connected: true,
+                rotation: Vec3::new(0.5, 1.0, 0.7),
+                ..Default::default()
+            },
+        );
+        assert_horizon_upright(&nav.orbit);
+        assert_ne!(nav.orbit.yaw_pitch().0, before_yaw);
+        assert_eq!(nav.locked, locked_before, "focus lock preserved");
+    }
+
+    #[test]
+    fn disabling_upright_lock_enables_trackball_and_spacemouse_roll() {
+        let ctx = egui::Context::default();
+        let mut nav = Navigation::new();
+        nav.set_upright_lock(false);
+        assert!(!nav.camera_settings.upright_lock);
+
+        run_viewport_frame(
+            &ctx,
+            &mut nav,
+            vec![],
+            PadState::default(),
+            MouseState {
+                connected: true,
+                rotation: Vec3::new(0.0, 1.0, 0.0), // pure Ry roll
+                ..Default::default()
+            },
+        );
+        assert!(
+            (nav.orbit.orientation * Vec3::X).z.abs() > 1e-3,
+            "SpaceMouse roll applies when unlocked"
+        );
+
+        // Reset to upright, then roll via diagonal mouse trackball drag.
+        nav.orbit.level_upright();
+        let p0 = Pos2::new(300.0, 300.0);
+        let p1 = Pos2::new(420.0, 210.0);
+        let p2 = Pos2::new(360.0, 410.0);
+        run_viewport_frame(
+            &ctx,
+            &mut nav,
+            vec![
+                egui::Event::PointerMoved(p0),
+                egui::Event::PointerButton {
+                    pos: p0,
+                    button: egui::PointerButton::Primary,
+                    pressed: true,
+                    modifiers: egui::Modifiers::NONE,
+                },
+            ],
+            PadState::default(),
+            MouseState::default(),
+        );
+        run_viewport_frame(
+            &ctx,
+            &mut nav,
+            vec![egui::Event::PointerMoved(p1)],
+            PadState::default(),
+            MouseState::default(),
+        );
+        run_viewport_frame(
+            &ctx,
+            &mut nav,
+            vec![egui::Event::PointerMoved(p2)],
+            PadState::default(),
+            MouseState::default(),
+        );
+        assert!(
+            (nav.orbit.orientation * Vec3::X).z.abs() > 1e-3,
+            "trackball drag rolls when unlocked"
+        );
+    }
+
+    #[test]
+    fn level_upright_and_set_upright_lock_fly_or_jump_without_clearing_focus_lock() {
+        let scene = Scene {
+            name: String::new(),
+            unit_meters: 0.001,
+            roots: vec![0],
+            nodes: vec![Node {
+                name: String::new(),
+                transform: Mat4::from_translation(Vec3::new(10., 20., 30.)),
+                meshes: vec![0],
+                children: vec![],
+            }],
+            meshes: vec![Mesh {
+                positions: vec![0., 0., 0., 6., 6., 6.],
+                ..Default::default()
+            }],
+            materials: vec![],
+            textures: vec![],
+        };
+        let ctx = egui::Context::default();
+        let mut nav = Navigation::new();
+        nav.reduce_motion = || true;
+        nav.set_scene(&scene);
+        nav.focus_part(&scene, (0, 0));
+        let locked = nav.locked;
+        assert!(locked.is_some());
+
+        // Smooth 0.4 s flight when Reduce Motion is off.
+        nav.reduce_motion = || false;
+        nav.set_upright_lock(false);
+        nav.orbit.orientation =
+            (nav.orbit.orientation * glam::Quat::from_rotation_z(1.1)).normalize();
+        let rolled = nav.orbit.orientation;
+        let view_dir = rolled * Vec3::Z;
+
+        nav.level_upright();
+        assert!(nav.fly.is_some());
+        assert_eq!(nav.orbit.orientation, rolled, "flight starts smoothly");
+        nav.advance_flight(0.2);
+        let mid_roll = (nav.orbit.orientation * Vec3::X).z.abs();
+        assert!(
+            mid_roll > 1e-3 && mid_roll < (rolled * Vec3::X).z.abs(),
+            "partially leveled midway"
+        );
+        nav.advance_flight(0.25);
+        assert!(nav.fly.is_none());
+        assert_horizon_upright(&nav.orbit);
+        assert!((nav.orbit.orientation * Vec3::Z).abs_diff_eq(view_dir, 1e-4));
+        assert_eq!(nav.locked, locked);
+
+        // Re-enabling upright lock while rolled smoothly levels across idle viewport frames.
+        nav.set_upright_lock(false);
+        nav.orbit.orientation =
+            (nav.orbit.orientation * glam::Quat::from_rotation_z(-1.4)).normalize();
+        nav.set_upright_lock(true);
+        assert!(nav.camera_settings.upright_lock);
+        assert!(nav.fly.is_some());
+        run_viewport_frame(
+            &ctx,
+            &mut nav,
+            vec![],
+            PadState::default(),
+            MouseState::default(),
+        );
+        assert!(
+            nav.fly.is_some(),
+            "idle frame advances rather than snapping flight"
+        );
+        nav.advance_flight(0.5);
+        assert!(nav.fly.is_none());
+        assert_horizon_upright(&nav.orbit);
+        assert_eq!(nav.locked, locked);
+
+        // Reduce Motion enabled: jumps immediately with no flight.
+        nav.reduce_motion = || true;
+        nav.set_upright_lock(false);
+        nav.orbit.orientation =
+            (nav.orbit.orientation * glam::Quat::from_rotation_z(std::f32::consts::PI)).normalize();
+        nav.set_upright_lock(true);
+        assert!(nav.fly.is_none());
+        assert_horizon_upright(&nav.orbit);
+        assert_eq!(nav.locked, locked);
+    }
+
+    #[test]
+    fn zoom_and_dolly_preferences_apply_independently_by_input_source() {
+        let ctx = egui::Context::default();
+        let mut nav = Navigation::new();
+        let hover = vec![egui::Event::PointerMoved(Pos2::new(400.0, 300.0))];
+        run_viewport_frame(
+            &ctx,
+            &mut nav,
+            hover.clone(),
+            PadState::default(),
+            MouseState::default(),
+        );
+
+        // Pointer scroll: default zooms in (distance decreases); zoom_invert reverses; zoom_speed scales.
+        let d0 = nav.orbit.distance;
+        run_viewport_frame(
+            &ctx,
+            &mut nav,
+            vec![
+                egui::Event::PointerMoved(Pos2::new(400.0, 300.0)),
+                egui::Event::MouseWheel {
+                    unit: egui::MouseWheelUnit::Point,
+                    delta: Vec2::new(0.0, 50.0),
+                    phase: egui::TouchPhase::Move,
+                    modifiers: egui::Modifiers::NONE,
+                    source: egui::MouseWheelSource::Wheel,
+                },
+            ],
+            PadState::default(),
+            MouseState::default(),
+        );
+        let d_normal = nav.orbit.distance;
+        assert!(d_normal < d0, "default positive scroll zooms in");
+
+        nav.orbit.distance = d0;
+        nav.camera_settings.zoom_invert = true;
+        nav.camera_settings.zoom_speed = 2.0;
+        run_viewport_frame(
+            &ctx,
+            &mut nav,
+            vec![
+                egui::Event::PointerMoved(Pos2::new(400.0, 300.0)),
+                egui::Event::MouseWheel {
+                    unit: egui::MouseWheelUnit::Point,
+                    delta: Vec2::new(0.0, 50.0),
+                    phase: egui::TouchPhase::Move,
+                    modifiers: egui::Modifiers::NONE,
+                    source: egui::MouseWheelSource::Wheel,
+                },
+            ],
+            PadState::default(),
+            MouseState::default(),
+        );
+        assert!(
+            nav.orbit.distance > d0,
+            "zoom_invert reverses pointer scroll"
+        );
+        assert!(
+            (nav.orbit.distance - d0) > (d0 - d_normal),
+            "zoom_speed=2 increases delta"
+        );
+
+        // Pinch zoom also reverses when zoom_invert is true.
+        let d_before_pinch = nav.orbit.distance;
+        run_viewport_frame(
+            &ctx,
+            &mut nav,
+            vec![
+                egui::Event::PointerMoved(Pos2::new(400.0, 300.0)),
+                egui::Event::Zoom(1.2),
+            ],
+            PadState::default(),
+            MouseState::default(),
+        );
+        assert!(
+            nav.orbit.distance > d_before_pinch,
+            "zoom_invert reverses pinch zoom"
+        );
+
+        // Keyboard '+' and '-' stay semantic zoom in/out even while zoom_invert is true.
+        // Move pointer off viewport first so residual smooth_scroll_delta does not mix in.
+        run_viewport_frame(
+            &ctx,
+            &mut nav,
+            vec![egui::Event::PointerGone],
+            PadState::default(),
+            MouseState::default(),
+        );
+        let d_before_key = nav.orbit.distance;
+        run_viewport_frame(
+            &ctx,
+            &mut nav,
+            vec![egui::Event::Key {
+                key: Key::Plus,
+                physical_key: None,
+                pressed: true,
+                repeat: false,
+                modifiers: egui::Modifiers::NONE,
+            }],
+            PadState::default(),
+            MouseState::default(),
+        );
+        assert!(
+            nav.orbit.distance < d_before_key,
+            "'+' key still zooms in semantically"
+        );
+        let d_after_plus = nav.orbit.distance;
+        run_viewport_frame(
+            &ctx,
+            &mut nav,
+            vec![
+                egui::Event::Key {
+                    key: Key::Plus,
+                    physical_key: None,
+                    pressed: false,
+                    repeat: false,
+                    modifiers: egui::Modifiers::NONE,
+                },
+                egui::Event::Key {
+                    key: Key::Minus,
+                    physical_key: None,
+                    pressed: true,
+                    repeat: false,
+                    modifiers: egui::Modifiers::NONE,
+                },
+            ],
+            PadState::default(),
+            MouseState::default(),
+        );
+        assert!(
+            nav.orbit.distance > d_after_plus,
+            "'-' key still zooms out semantically"
+        );
+        run_viewport_frame(
+            &ctx,
+            &mut nav,
+            vec![egui::Event::Key {
+                key: Key::Minus,
+                physical_key: None,
+                pressed: false,
+                repeat: false,
+                modifiers: egui::Modifiers::NONE,
+            }],
+            PadState::default(),
+            MouseState::default(),
+        );
+
+        // Gamepad trigger zoom uses GamepadSettings::invert_zoom independently of camera_settings.zoom_invert.
+        let d_before_pad = nav.orbit.distance;
+        let (_, _, z_pos) = nav
+            .gamepad_settings
+            .apply(glam::Vec2::ZERO, glam::Vec2::ZERO, 0.5);
+        run_viewport_frame(
+            &ctx,
+            &mut nav,
+            vec![],
+            PadState {
+                connected: true,
+                zoom: z_pos,
+                ..Default::default()
+            },
+            MouseState::default(),
+        );
+        assert!(
+            nav.orbit.distance < d_before_pad,
+            "gamepad trigger zoom unaffected by pointer zoom_invert"
+        );
+
+        // 3D mouse forward dolly honors dolly_invert and dolly_speed.
+        let d_before_dolly = nav.orbit.distance;
+        nav.camera_settings.dolly_invert = true;
+        nav.camera_settings.dolly_speed = 2.0;
+        run_viewport_frame(
+            &ctx,
+            &mut nav,
+            vec![],
+            PadState::default(),
+            MouseState {
+                connected: true,
+                translation: Vec3::new(0.0, -1.0, 0.0), // push cap away = natural forward
+                ..Default::default()
+            },
+        );
+        assert!(
+            nav.orbit.distance > d_before_dolly,
+            "dolly_invert backs camera away on forward cap push"
+        );
+    }
+
+    #[test]
+    fn mode_dock_renders_tight_bounds_for_all_modes_and_widths() {
+        let ctx = egui::Context::default();
+        vitrine_theme::apply(&ctx);
+        let mut nav = Navigation::new();
+        for viewport in [
+            Rect::from_min_size(Pos2::ZERO, Vec2::new(1200.0, 800.0)),
+            Rect::from_min_size(Pos2::new(260.0, 92.0), Vec2::new(260.0, 384.0)),
+        ] {
+            for mode in [Mode::Free, Mode::Turntable, Mode::Game] {
+                nav.mode = mode;
+                let mut rect = Rect::NOTHING;
+                for _ in 0..2 {
+                    let raw = egui::RawInput {
+                        screen_rect: Some(Rect::from_min_size(
+                            Pos2::ZERO,
+                            Vec2::new(1200.0, 800.0),
+                        )),
+                        ..Default::default()
+                    };
+                    let mut out = ctx.run_ui(raw, |_| {
+                        let (act, r) = nav.mode_pill_with_rect(&ctx, viewport);
+                        assert!(!act.open_camera_settings);
+                        rect = r;
+                    });
+                    out.textures_delta.clear();
+                }
+                assert!(
+                    rect.width() <= viewport.width() && rect.width() < 360.0,
+                    "mode {mode:?} dock width {} in viewport {viewport:?}",
+                    rect.width()
+                );
+                assert!(viewport.contains_rect(rect.shrink(1.0)));
+            }
+        }
     }
 }

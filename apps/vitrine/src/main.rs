@@ -1117,10 +1117,7 @@ impl eframe::App for App {
         if let Some(o) = self.tree.orient_request.take() {
             self.reorient(o);
         }
-        self.nav.mode_pill(
-            &ctx,
-            view.center_bottom() - egui::vec2(0.0, number("space.4")),
-        );
+        let _ = self.nav.mode_pill(&ctx, view).open_camera_settings;
         self.precision_sheet(&ctx);
         for event in self.meshy.show(&ctx, &mut self.meshy_open, view) {
             match event {
