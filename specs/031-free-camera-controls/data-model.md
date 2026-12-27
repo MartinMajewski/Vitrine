@@ -47,10 +47,9 @@ Value returned by `Navigation::mode_pill` each frame:
 
 ### 5. `App::inspector_camera: bool` (`apps/vitrine/src/main.rs`)
 
-Runtime UI state controlling the right-side Properties panel mode:
+Runtime UI state keeping the right-side Properties panel exclusive to the currently focused tool:
 - `false` (default): Shows Selection + active ribbon tab properties (`look::details`).
-- `true`: Shows the dedicated Camera inspector (`camera_panel::show`) with Zoom & Dolly, 3D Mouse, and Gamepad sections.
+- `true`: Shows the dedicated Camera inspector (`camera_panel::show`) with Zoom & Dolly, 3D Mouse, and Gamepad sections (no mixed tab switcher).
 - Transitions:
   - Dock cog button clicked OR Settings window `"Open Camera settings…"` clicked → `layout.right = true`, `inspector_camera = true`.
-  - Ribbon tab clicked (or `Action::PropertiesPanel` from Lighting › `More…`) → `inspector_camera = false`.
-  - Properties panel header toggle lets the user switch between `Camera` and the active tab view at any time.
+  - Any ribbon tab clicked OR any ribbon tool button clicked (other than collapsing the ribbon) → `inspector_camera = false`.

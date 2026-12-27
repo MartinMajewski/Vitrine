@@ -64,7 +64,7 @@ From any camera mode's sub-menu, the user clicks the cog settings button to open
 **Acceptance Scenarios**:
 
 1. **Given** the Properties inspector panel is collapsed, **When** the user clicks the cog button in any camera mode sub-menu, **Then** the Properties panel expands and focuses the Camera settings sections.
-2. **Given** the Properties panel is already open showing ribbon-tab properties (such as Lighting or Display), **When** the user clicks the camera sub-menu cog button, **Then** the Properties panel switches to the Camera settings view (and switching ribbon tabs returns Properties to the active tab's view).
+2. **Given** the Properties panel is already open showing ribbon-tab properties (such as Lighting or Display), **When** the user clicks the camera sub-menu cog button, **Then** the Properties panel switches exclusively to Camera settings; clicking any ribbon tab or ribbon tool button switches Properties back to that focused ribbon tool.
 3. **Given** advanced camera settings are open in Properties, **When** the user modifies Zoom & Dolly settings, 3D mouse axes/curves, or gamepad mappings, **Then** the camera responds immediately to the new values without restarting.
 4. **Given** the Settings window (`Cmd+,`) is opened, **When** the user views its sections, **Then** Plug-ins, Display, and Shortcuts remain present, no duplicate 3D mouse table is shown, and a Camera entry opens the Properties panel to Camera settings.
 5. **Given** the user changed camera quick toggles and advanced camera settings, **When** the user quits and relaunches Vitrine, **Then** all modified preferences (upright lock, zoom invert, zoom/dolly behavior, 3D mouse, gamepad mappings) are restored.

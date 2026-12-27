@@ -268,6 +268,10 @@ fn save_input_settings(nav: &Navigation, storage: &mut dyn eframe::Storage) {
     eframe::set_value(storage, GAMEPAD_SETTINGS_KEY, &nav.gamepad_settings);
 }
 
+fn ribbon_action_focuses_tab(action: &commands::Action) -> bool {
+    !matches!(action, commands::Action::ToggleRibbon)
+}
+
 fn open_camera_inspector(layout: &mut panels::Layout, inspector_camera: &mut bool) {
     layout.right = true;
     *inspector_camera = true;
@@ -927,26 +931,12 @@ impl App {
                             }
                         });
                     });
-                    ui.add_space(number("space.1"));
-                    ui.horizontal(|ui| {
-                        ui.spacing_mut().item_spacing.x = number("space.1");
-                        ui.selectable_value(
-                            &mut self.inspector_camera,
-                            false,
-                            RichText::new(tab_name).size(number("typography.size.xs")),
-                        )
-                        .on_hover_text("Active ribbon tab properties");
-                        ui.selectable_value(
-                            &mut self.inspector_camera,
-                            true,
-                            RichText::new("Camera").size(number("typography.size.xs")),
-                        )
-                        .on_hover_text("Camera, 3D mouse, and gamepad preferences");
-                    });
                     ui.separator();
                     egui::ScrollArea::vertical().show(ui, |ui| {
                         ui.add_space(number("space.1"));
                         if self.inspector_camera {
+                            ui.label(eyebrow("Camera"));
+                            ui.add_space(number("space.1"));
                             camera_panel::show(ui, &mut self.nav);
                         } else {
                             if let Some((scene, _, _)) = &self.scene {
@@ -1048,17 +1038,28 @@ impl App {
             A::FrameModel => self.nav.frame_model(),
             A::HomeView => self.nav.cube_action(view_cube::Action::Home),
             A::StandardView(dir) => self.nav.cube_action(view_cube::Action::Direction(dir)),
-            A::ToggleGrid => self.show_grid = !self.show_grid,
+            A::ToggleGrid => {
+                self.inspector_camera = false;
+                self.show_grid = !self.show_grid;
+            }
             A::ToggleShadows => {
+                self.inspector_camera = false;
                 self.lighting.shadows = match self.lighting.shadows {
                     vitrine_render::Shadows::Off => vitrine_render::Shadows::Soft,
                     _ => vitrine_render::Shadows::Off,
-                }
+                };
             }
-            A::ToggleAo => self.lighting.ao = !self.lighting.ao,
-            A::ToggleSky => self.lighting.sky = !self.lighting.sky,
+            A::ToggleAo => {
+                self.inspector_camera = false;
+                self.lighting.ao = !self.lighting.ao;
+            }
+            A::ToggleSky => {
+                self.inspector_camera = false;
+                self.lighting.sky = !self.lighting.sky;
+            }
             A::ToggleRibbon => self.layout.ribbon = !self.layout.ribbon,
             A::Display(d) => {
+                self.inspector_camera = false;
                 if d != self.display
                     && (self.wireframe_supported
                         || !matches!(d, vitrine_render::Display::Wireframe { .. }))
@@ -1067,16 +1068,23 @@ impl App {
                 }
             }
             A::HideBackEdges => {
+                self.inspector_camera = false;
                 if let vitrine_render::Display::Wireframe { cull_back } = &mut self.display {
                     *cull_back = !*cull_back;
                 }
             }
-            A::Lighting(p) => self.lighting = vitrine_render::Lighting::preset(p),
+            A::Lighting(p) => {
+                self.inspector_camera = false;
+                self.lighting = vitrine_render::Lighting::preset(p);
+            }
             A::ScenePanel => self.layout.left = !self.layout.left,
             A::PropertiesPanel => self.layout.right = !self.layout.right,
             A::FocusTabProperties => self.inspector_camera = false,
             A::MeshyPanel => self.meshy_open = !self.meshy_open,
-            A::Statistics => self.stats = !self.stats,
+            A::Statistics => {
+                self.inspector_camera = false;
+                self.stats = !self.stats;
+            }
             A::Shortcuts => {
                 self.settings_open = true;
                 self.show_shortcuts = true;
@@ -1163,8 +1171,11 @@ impl eframe::App for App {
             self.inspector_camera = false;
         }
         for action in actions {
-            if action == commands::Action::PropertiesPanel {
-                if self.layout.right && self.inspector_camera {
+            if ribbon_action_focuses_tab(&action) {
+                if action == commands::Action::PropertiesPanel
+                    && self.layout.right
+                    && self.inspector_camera
+                {
                     self.inspector_camera = false;
                     continue;
                 }
@@ -1474,5 +1485,16 @@ mod save_tests {
             actions.contains(&commands::Action::FocusTabProperties),
             "clicking the active ribbon tab must emit FocusTabProperties: {actions:?}"
         );
+        // Any ribbon tool action (e.g., Lighting preset, Shadows, Display) returns Properties
+        // focus to the active ribbon tool, while collapsing the ribbon does not steal focus.
+        assert!(ribbon_action_focuses_tab(&commands::Action::Lighting(
+            vitrine_render::Preset::Studio
+        )));
+        assert!(ribbon_action_focuses_tab(&commands::Action::ToggleShadows));
+        assert!(ribbon_action_focuses_tab(&commands::Action::Display(
+            vitrine_render::Display::Textured
+        )));
+        assert!(ribbon_action_focuses_tab(&commands::Action::FrameModel));
+        assert!(!ribbon_action_focuses_tab(&commands::Action::ToggleRibbon));
     }
 }
