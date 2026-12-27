@@ -88,9 +88,20 @@ impl OrbitCamera {
     }
 
     /// Yaw around +Z (0 = eye on +X) and pitch above the XY plane of the eye direction.
+    /// Near the ±Z poles, extracts yaw from screen right so subsequent upright turns stay continuous.
     pub fn yaw_pitch(&self) -> (f32, f32) {
         let d = self.orientation * Vec3::Z;
-        (d.y.atan2(d.x), d.z.clamp(-1.0, 1.0).asin())
+        let yaw = if d.z.abs() > 0.9999 {
+            let right = self.orientation * Vec3::X;
+            if right.x.hypot(right.y) > 1e-4 {
+                (-right.x).atan2(right.y)
+            } else {
+                0.0
+            }
+        } else {
+            d.y.atan2(d.x)
+        };
+        (yaw, d.z.clamp(-1.0, 1.0).asin())
     }
 
     /// Upright orientation (screen up follows +Z).
@@ -424,6 +435,39 @@ mod focus_tests {
                     ..c.clone()
                 };
                 assert!(mid.view().is_finite());
+            }
+        }
+    }
+
+    #[test]
+    fn near_pole_level_upright_never_flips_on_first_turntable_turn() {
+        for dir in [
+            Vec3::new(0.0, 1e-5, 1.0).normalize(),
+            Vec3::new(0.0, -1e-5, 1.0).normalize(),
+            Vec3::new(1e-5, 1e-5, 1.0).normalize(),
+            Vec3::new(0.0, 1e-5, -1.0).normalize(),
+            Vec3::new(0.0, -1e-5, -1.0).normalize(),
+            Vec3::Z,
+            Vec3::NEG_Z,
+        ] {
+            for delta in [Vec2::new(1.0, -1.0), Vec2::new(-1.0, 1.0)] {
+                let mut c = OrbitCamera::default();
+                c.look_along(dir);
+                c.orientation = (c.orientation * Quat::from_rotation_z(0.75)).normalize();
+                c.level_upright();
+                let right_before = c.orientation * Vec3::X;
+                let up_before = c.orientation * Vec3::Y;
+                c.turntable(delta);
+                let right_after = c.orientation * Vec3::X;
+                let up_after = c.orientation * Vec3::Y;
+                assert!(
+                    right_before.dot(right_after) > 0.9,
+                    "right flipped near pole {dir:?}: before {right_before:?} after {right_after:?}"
+                );
+                assert!(
+                    up_before.dot(up_after) > 0.9,
+                    "up flipped near pole {dir:?}: before {up_before:?} after {up_after:?}"
+                );
             }
         }
     }

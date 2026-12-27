@@ -247,8 +247,10 @@ fn file_name(path: &Path) -> String {
 
 fn load_input_settings(nav: &mut Navigation, storage: Option<&dyn eframe::Storage>) {
     let Some(st) = storage else { return };
-    if let Some(saved) = eframe::get_value(st, CAP_SETTINGS_KEY) {
-        nav.cap_settings = saved;
+    if let Some(saved) =
+        eframe::get_value::<navigation::cap_settings::CapSettings>(st, CAP_SETTINGS_KEY)
+    {
+        nav.cap_settings = saved.sanitized();
     }
     if let Some(saved) =
         eframe::get_value::<navigation::camera_settings::CameraSettings>(st, CAMERA_SETTINGS_KEY)
@@ -1067,6 +1069,7 @@ impl App {
             A::Lighting(p) => self.lighting = vitrine_render::Lighting::preset(p),
             A::ScenePanel => self.layout.left = !self.layout.left,
             A::PropertiesPanel => self.layout.right = !self.layout.right,
+            A::FocusTabProperties => self.inspector_camera = false,
             A::MeshyPanel => self.meshy_open = !self.meshy_open,
             A::Statistics => self.stats = !self.stats,
             A::Shortcuts => {
@@ -1386,6 +1389,21 @@ mod save_tests {
             sanitized.gamepad_settings,
             gamepad::GamepadSettings::default()
         );
+        // Non-finite 3D mouse speeds are sanitized on load.
+        let mut bad_cap = custom.cap_settings.clone();
+        bad_cap.axes[0].full_speed = f32::NAN;
+        bad_cap.axes[3].full_speed = f32::INFINITY;
+        let mut cap_dirty = MemStorage::default();
+        eframe::set_value(&mut cap_dirty, CAP_SETTINGS_KEY, &bad_cap);
+        let mut cap_loaded = Navigation::new();
+        load_input_settings(&mut cap_loaded, Some(&cap_dirty));
+        assert!(
+            cap_loaded
+                .cap_settings
+                .axes
+                .iter()
+                .all(|a| a.full_speed.is_finite())
+        );
     }
 
     #[test]
@@ -1396,5 +1414,60 @@ mod save_tests {
         open_camera_inspector(&mut layout, &mut inspector_camera);
         assert!(layout.right);
         assert!(inspector_camera);
+    }
+
+    #[test]
+    fn clicking_same_ribbon_tab_returns_properties_from_camera() {
+        let ctx = egui::Context::default();
+        vitrine_theme::apply(&ctx);
+        let lighting = vitrine_render::Lighting::default();
+        let state = ribbon::State {
+            has_model: true,
+            display: vitrine_render::Display::Textured,
+            wireframe_ok: true,
+            lighting: &lighting,
+            show_grid: true,
+            stats: false,
+            meshy: false,
+        };
+        let mut layout = panels::Layout {
+            tab: panels::Tab::View,
+            ..panels::Layout::default()
+        };
+        let mut actions = Vec::new();
+        // First pass lays out the View tab at the top-left of the ribbon.
+        for pressed in [None, Some(true), Some(false)] {
+            let events = match pressed {
+                Some(p) => vec![
+                    egui::Event::PointerMoved(egui::pos2(24.0, 14.0)),
+                    egui::Event::PointerButton {
+                        pos: egui::pos2(24.0, 14.0),
+                        button: egui::PointerButton::Primary,
+                        pressed: p,
+                        modifiers: egui::Modifiers::NONE,
+                    },
+                ],
+                None => vec![],
+            };
+            let raw = egui::RawInput {
+                screen_rect: Some(egui::Rect::from_min_size(
+                    egui::Pos2::ZERO,
+                    egui::vec2(800.0, 500.0),
+                )),
+                events,
+                ..Default::default()
+            };
+            let mut out = ctx.run_ui(raw, |ui| {
+                let a = egui::Panel::top("ribbon")
+                    .show(ui, |ui| ribbon::show(ui, &mut layout, &state))
+                    .inner;
+                actions.extend(a);
+            });
+            out.textures_delta.clear();
+        }
+        assert!(
+            actions.contains(&commands::Action::FocusTabProperties),
+            "clicking the active ribbon tab must emit FocusTabProperties: {actions:?}"
+        );
     }
 }

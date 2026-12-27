@@ -205,10 +205,11 @@ mod tests {
             crate::navigation::Mode::Turntable,
             crate::navigation::Mode::Game,
         ] {
-            nav.mode = mode;
+            nav.set_mode(mode, &ctx);
             let mut view = egui::Rect::NOTHING;
             let mut panels = Vec::new();
             let mut dock_rect = egui::Rect::NOTHING;
+            let mut minimap_rect = None;
             let mut inspector_inner_width = 0.0_f32;
             for _ in 0..3 {
                 let mut l = Layout {
@@ -259,6 +260,7 @@ mod tests {
                     );
                     view = egui::CentralPanel::default().show(ui, |_| ()).response.rect;
                     dock_rect = nav.mode_pill_with_rect(&ctx, view).1;
+                    minimap_rect = nav.game_overlay(&ctx, view);
                 });
                 out.textures_delta.clear();
             }
@@ -275,6 +277,22 @@ mod tests {
                 assert!(
                     !panel.intersects(dock_rect.shrink(1.0)),
                     "panel {i} ({panel:?}) overlaps dock {dock_rect:?} in mode {mode:?}"
+                );
+            }
+            if let Some(map) = minimap_rect {
+                assert!(
+                    view.contains_rect(map.shrink(1.0)),
+                    "Game minimap {map:?} extends outside viewport {view:?}"
+                );
+                for (i, panel) in panels.iter().enumerate() {
+                    assert!(
+                        !panel.intersects(map.shrink(1.0)),
+                        "panel {i} ({panel:?}) overlaps Game minimap {map:?}"
+                    );
+                }
+                assert!(
+                    !map.intersects(dock_rect.shrink(1.0)),
+                    "Game minimap {map:?} overlaps dock {dock_rect:?}"
                 );
             }
             if mode != crate::navigation::Mode::Game {

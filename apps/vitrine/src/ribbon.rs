@@ -298,6 +298,7 @@ pub fn show(ui: &mut egui::Ui, layout: &mut Layout, s: &State) -> Vec<Action> {
                 out.push(Action::ToggleRibbon);
             } else if r.clicked() {
                 layout.tab = tab;
+                out.push(Action::FocusTabProperties);
                 if !layout.ribbon {
                     out.push(Action::ToggleRibbon);
                 }

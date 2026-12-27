@@ -13,7 +13,8 @@ use vitrine_theme::{color, number};
 pub fn show(ui: &mut egui::Ui, nav: &mut Navigation) {
     let max_w = ui.available_width();
     ui.set_max_width(max_w);
-    ui.spacing_mut().indent = 6.0;
+    let s1 = number("space.1");
+    ui.spacing_mut().indent = s1;
     let slider_w = (max_w - 160.0).max(52.0);
     ui.spacing_mut().slider_width = slider_w;
 
@@ -103,6 +104,7 @@ fn cap_section(ui: &mut egui::Ui, s: &mut CapSettings, live: [f32; 6], connected
     });
     ui.add_space(number("space.1"));
     let card_radius = number("radius.sm").min(255.0) as u8;
+    let pad = number("space.1").round() as i8;
     let card_max_w = ui.available_width();
     for (i, name) in AXIS_NAMES.iter().enumerate() {
         let a = &mut s.axes[i];
@@ -110,10 +112,10 @@ fn cap_section(ui: &mut egui::Ui, s: &mut CapSettings, live: [f32; 6], connected
             .fill(color("core.bg"))
             .stroke((1.0, color("semantic.border")))
             .corner_radius(card_radius)
-            .inner_margin(egui::Margin::symmetric(4, 4))
+            .inner_margin(egui::Margin::symmetric(pad, pad))
             .show(ui, |ui| {
                 ui.style_mut().override_font_id = Some(egui::FontId::proportional(xs));
-                ui.set_max_width((card_max_w - 10.0).max(150.0));
+                ui.set_max_width((card_max_w - number("space.2") - 2.0).max(150.0));
                 ui.horizontal(|ui| {
                     ui.label(*name);
                     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
@@ -123,15 +125,16 @@ fn cap_section(ui: &mut egui::Ui, s: &mut CapSettings, live: [f32; 6], connected
                     });
                 });
                 ui.horizontal(|ui| {
-                    ui.spacing_mut().item_spacing.x = 3.0;
-                    ui.spacing_mut().interact_size.x = 32.0;
-                    ui.spacing_mut().icon_width = 12.0;
-                    ui.spacing_mut().icon_spacing = 3.0;
-                    ui.spacing_mut().button_padding = Vec2::new(3.0, 2.0);
+                    ui.spacing_mut().item_spacing.x = number("space.1") * 0.75;
+                    ui.spacing_mut().interact_size.x = number("space.6");
+                    ui.spacing_mut().icon_width = number("space.3");
+                    ui.spacing_mut().icon_spacing = number("space.1") * 0.75;
+                    ui.spacing_mut().button_padding =
+                        Vec2::new(number("space.1") * 0.75, number("space.1") * 0.5);
                     let before = a.action;
                     egui::ComboBox::from_id_salt(("cap action", i))
                         .selected_text(a.action.label())
-                        .width(78.0)
+                        .width(74.0)
                         .truncate()
                         .show_ui(ui, |ui| {
                             for action in Action::ALL {
@@ -152,7 +155,7 @@ fn cap_section(ui: &mut egui::Ui, s: &mut CapSettings, live: [f32; 6], connected
                             egui::DragValue::new(&mut a.full_speed)
                                 .speed(0.005)
                                 .range(0.001..=20.0)
-                                .fixed_decimals(2)
+                                .fixed_decimals(3)
                                 .suffix(" m/s"),
                         )
                         .on_hover_text(hint);
@@ -167,8 +170,9 @@ fn cap_section(ui: &mut egui::Ui, s: &mut CapSettings, live: [f32; 6], connected
                     }
                     ui.scope(|ui| {
                         ui.spacing_mut().interact_size.x = 0.0;
-                        ui.spacing_mut().item_spacing.x = 2.0;
-                        ui.spacing_mut().button_padding = Vec2::new(2.5, 1.5);
+                        ui.spacing_mut().item_spacing.x = number("space.1") * 0.5;
+                        ui.spacing_mut().button_padding =
+                            Vec2::new(number("space.1") * 0.5, number("space.1") * 0.25);
                         for (c, label) in [
                             (Curve::Linear, "Lin"),
                             (Curve::Progressive, "Prog"),
@@ -179,7 +183,7 @@ fn cap_section(ui: &mut egui::Ui, s: &mut CapSettings, live: [f32; 6], connected
                     });
                 });
             });
-        ui.add_space(2.0);
+        ui.add_space(number("space.1") * 0.5);
     }
     ui.add_space(number("space.1"));
     if ui.button("Reset to defaults").clicked() {
