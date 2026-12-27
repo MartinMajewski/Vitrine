@@ -4763,7 +4763,7 @@ checksum = "0b928f33d975fc6ad9f86c8f283853ad26bdd5b10b7f1542aa2fa15e2289105a"
 
 [[package]]
 name = "vitrine"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "block2 0.6.2",
  "eframe",
@@ -4790,11 +4790,11 @@ dependencies = [
 
 [[package]]
 name = "vitrine-3dx-client"
-version = "0.1.0"
+version = "0.2.0"
 
 [[package]]
 name = "vitrine-meshy"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "security-framework",
  "serde_json",
@@ -4803,7 +4803,7 @@ dependencies = [
 
 [[package]]
 name = "vitrine-physics"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "glam 0.30.10",
  "rapier3d",
@@ -4811,7 +4811,7 @@ dependencies = [
 
 [[package]]
 name = "vitrine-plugin-host"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "glam 0.30.10",
  "vitrine-scene",
@@ -4821,7 +4821,7 @@ dependencies = [
 
 [[package]]
 name = "vitrine-render"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "bytemuck",
  "eframe",
@@ -4833,18 +4833,18 @@ dependencies = [
 
 [[package]]
 name = "vitrine-scene"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "glam 0.30.10",
 ]
 
 [[package]]
 name = "vitrine-space-mouse"
-version = "0.1.0"
+version = "0.2.0"
 
 [[package]]
 name = "vitrine-theme"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "egui",
  "serde_json",
