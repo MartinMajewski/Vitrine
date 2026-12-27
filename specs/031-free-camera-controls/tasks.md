@@ -17,7 +17,7 @@
 
 **Purpose**: Add the verified embedded Phosphor icon constant required by the camera sub-menu settings button.
 
-- [ ] T001 [P] Add verified Phosphor icon constant `pub const GEAR: &str = "\u{e270}";` to `crates/theme/src/lib.rs` (FR-006, FR-012)
+- [x] T001 [P] Add verified Phosphor icon constant `pub const GEAR: &str = "\u{e270}";` to `crates/theme/src/lib.rs` (FR-006, FR-012)
 
 ---
 
@@ -38,7 +38,7 @@
 
 **Independent Test**: Run `cargo test -p vitrine-render` and `cargo test -p vitrine navigation` to verify upright leveling across full orientation space, Free mode upright lock with focus-lock preservation, and zoom/dolly scaling.
 
-- [ ] T004 [P] [US1] Implement `OrbitCamera::level_upright(&mut self)` (delegating to `self.look_along(self.orientation * Vec3::Z)`) and unit tests covering rolled views, 180° upside-down roll, `±Z` poles, target/distance preservation, and `Quat::slerp` stability in `crates/render/src/camera.rs` (FR-003, FR-011, SC-002)
+- [x] T004 [P] [US1] Implement `OrbitCamera::level_upright(&mut self)` (delegating to `self.look_along(self.orientation * Vec3::Z)`) and unit tests covering rolled views, 180° upside-down roll, `±Z` poles, target/distance preservation, and `Quat::slerp` stability in `crates/render/src/camera.rs` (FR-003, FR-011, SC-002)
 - [ ] T005 [US1] Integrate `CameraSettings` and `GamepadSettings` into `Navigation` in `apps/vitrine/src/navigation.rs`: keep `Mode::Free` default with `upright_lock = true`; when upright lock is ON in Free mode, use `turntable` for mouse/keyboard/gamepad rotation and `set_yaw_pitch` (ignoring roll) for SpaceMouse while still orbiting around `frame_pivot()`; add `Navigation::level_upright()` and `Navigation::set_upright_lock(bool)` using 0.4 s eased `fly_to` (instant with Reduce Motion) without clearing focus lock; apply `zoom_invert`, `zoom_speed`, `dolly_invert`, `dolly_speed`, and `GamepadSettings` in `Navigation::update` (FR-001, FR-002, FR-003, FR-004, FR-011)
 - [ ] T006 [US1] Add unit tests in `apps/vitrine/src/navigation.rs` verifying default upright lock ON, upright invariant under mouse/keyboard/gamepad/SpaceMouse input when locked, trackball roll when unlocked, smooth flight and Reduce Motion jump for `level_upright` and toggling lock ON, focus-lock preservation, and zoom/dolly inversion and speed multipliers (SC-001, SC-002)
 

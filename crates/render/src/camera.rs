@@ -42,6 +42,12 @@ impl OrbitCamera {
         self.orientation = Quat::from_mat3(&Mat3::from_cols(x, z.cross(x), z));
     }
 
+    /// Removes camera roll and aligns screen up with world +Z while preserving viewing
+    /// direction, target, and distance (following CAD pole conventions at ±Z).
+    pub fn level_upright(&mut self) {
+        self.look_along(self.orientation * Vec3::Z);
+    }
+
     /// Apply a world rotation to eye, target and camera frame about a fixed pivot.
     pub fn orbit_about(&mut self, pivot: Vec3, turn: Quat) {
         self.target = pivot + turn * (self.target - pivot);
@@ -316,5 +322,109 @@ mod focus_tests {
         c.target.z = 1000.;
         c.look_along(-Vec3::Z);
         assert!(!c.retarget_ground());
+    }
+
+    #[test]
+    fn level_upright_removes_roll_and_preserves_view_ray() {
+        for (yaw, pitch, roll) in [
+            (0.0_f32, 0.0_f32, 0.6_f32),
+            (-0.9, 0.5, -1.2),
+            (2.1, -1.1, 2.4),
+            (0.4, 0.3, std::f32::consts::PI),
+            (-1.5, -0.7, -std::f32::consts::PI),
+        ] {
+            let mut c = OrbitCamera {
+                target: Vec3::new(15.0, -22.0, 8.0),
+                distance: 420.0,
+                ..Default::default()
+            };
+            c.set_yaw_pitch(yaw, pitch);
+            c.orientation = (c.orientation * Quat::from_rotation_z(roll)).normalize();
+            let before_dir = c.orientation * Vec3::Z;
+            let before_eye = c.eye();
+            let before_target = c.target;
+            let before_dist = c.distance;
+
+            c.level_upright();
+
+            assert!((c.orientation * Vec3::Z).abs_diff_eq(before_dir, 1e-5));
+            assert!(c.eye().abs_diff_eq(before_eye, 1e-3));
+            assert_eq!(c.target, before_target);
+            assert_eq!(c.distance, before_dist);
+            assert!(
+                (c.orientation * Vec3::X).z.abs() < 1e-5,
+                "horizon right axis has zero Z tilt"
+            );
+            assert!((c.orientation * Vec3::Y).z > 0.0, "screen up points +Z");
+            assert!(c.view().is_finite());
+        }
+
+        // Upside-down orientation reached via 180-degree trackball drag over the top.
+        let mut over = OrbitCamera {
+            target: Vec3::new(-5.0, 12.0, 3.0),
+            distance: 250.0,
+            ..Default::default()
+        };
+        over.set_yaw_pitch(0.3, 0.2);
+        over.trackball(Vec2::new(0.0, std::f32::consts::PI / RAD_PER_POINT));
+        assert!((over.orientation * Vec3::Y).z < 0.0, "rolled upside down");
+        let dir = over.orientation * Vec3::Z;
+        let eye = over.eye();
+        over.level_upright();
+        assert!((over.orientation * Vec3::Z).abs_diff_eq(dir, 1e-5));
+        assert!(over.eye().abs_diff_eq(eye, 1e-3));
+        assert!((over.orientation * Vec3::Y).z > 0.0);
+    }
+
+    #[test]
+    fn level_upright_handles_poles_and_slerp_smoothly() {
+        for (pole, expected_up) in [(Vec3::Z, Vec3::Y), (Vec3::NEG_Z, Vec3::NEG_Y)] {
+            for roll in [0.0_f32, 0.85, -1.7, std::f32::consts::PI] {
+                let mut c = OrbitCamera {
+                    target: Vec3::new(3.0, 4.0, 5.0),
+                    distance: 180.0,
+                    ..Default::default()
+                };
+                c.look_along(pole);
+                c.orientation = (c.orientation * Quat::from_rotation_z(roll)).normalize();
+                let from = c.orientation;
+                c.level_upright();
+                assert!((c.orientation * Vec3::Z).abs_diff_eq(pole, 1e-5));
+                assert!((c.orientation * Vec3::Y).abs_diff_eq(expected_up, 1e-5));
+                assert!((c.orientation * Vec3::X).abs_diff_eq(Vec3::X, 1e-5));
+
+                for step in 0..=20 {
+                    let t = step as f32 / 20.0;
+                    let q = from.slerp(c.orientation, t);
+                    assert!(q.is_finite() && q.is_normalized());
+                    assert!((q * Vec3::Z).abs_diff_eq(pole, 1e-4));
+                }
+            }
+        }
+
+        // Near-pole directions and 180-degree non-pole roll slerp remain finite and keep view ray.
+        for dir in [
+            Vec3::new(1e-4, -1e-4, 1.0).normalize(),
+            Vec3::new(-1e-4, 1e-4, -1.0).normalize(),
+            Vec3::new(0.6, -0.5, 0.62).normalize(),
+        ] {
+            let mut c = OrbitCamera::default();
+            c.look_along(dir);
+            let from = (c.orientation * Quat::from_rotation_z(std::f32::consts::PI)).normalize();
+            c.orientation = from;
+            c.level_upright();
+            let to = c.orientation;
+            for step in 0..=20 {
+                let t = step as f32 / 20.0;
+                let q = from.slerp(to, t);
+                assert!(q.is_finite() && q.is_normalized());
+                assert!((q * Vec3::Z).abs_diff_eq(dir, 1e-4));
+                let mid = OrbitCamera {
+                    orientation: q,
+                    ..c.clone()
+                };
+                assert!(mid.view().is_finite());
+            }
+        }
     }
 }
