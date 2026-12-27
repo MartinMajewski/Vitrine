@@ -13,7 +13,7 @@
 
 ## Requirement Completeness
 
-- [ ] No [NEEDS CLARIFICATION] markers remain
+- [x] No [NEEDS CLARIFICATION] markers remain
 - [x] Requirements are testable and unambiguous
 - [x] Success criteria are measurable
 - [x] Success criteria are technology-agnostic (no implementation details)
@@ -31,4 +31,4 @@
 
 ## Notes
 
-- 3 `[NEEDS CLARIFICATION]` markers remain in `spec.md` (FR-002 default upright lock state, FR-005 sub-menu placement/behavior, FR-009 Properties vs. Settings window relationship). Resolve them via `/speckit-clarify` with UI visual previews before `/speckit-plan`.
+- All 3 `[NEEDS CLARIFICATION]` markers resolved on 2026-12-27 (Option A bottom two-row dock, upright lock ON by default, single home in Properties inspector). Ready for `/speckit-plan`.
