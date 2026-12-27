@@ -885,6 +885,11 @@ impl Navigation {
     pub fn cap_connected(&self) -> bool {
         self.cap.connected
     }
+
+    /// Whether a game controller is connected.
+    pub fn pad_connected(&self) -> bool {
+        self.pad.connected
+    }
 }
 
 #[cfg(target_os = "macos")]

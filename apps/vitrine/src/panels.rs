@@ -184,4 +184,123 @@ mod tests {
         assert_eq!((loaded.ribbon, loaded.tab), (false, Tab::View));
         assert_eq!((loaded.left, loaded.right), (false, false));
     }
+
+    #[test]
+    fn camera_inspector_and_two_row_dock_fit_at_800x500_without_overlap() {
+        let ctx = egui::Context::default();
+        vitrine_theme::apply(&ctx);
+        let lighting = vitrine_render::Lighting::default();
+        let state = crate::ribbon::State {
+            has_model: true,
+            display: vitrine_render::Display::Textured,
+            wireframe_ok: true,
+            lighting: &lighting,
+            show_grid: true,
+            stats: false,
+            meshy: false,
+        };
+        let mut nav = crate::navigation::Navigation::new();
+        for mode in [
+            crate::navigation::Mode::Free,
+            crate::navigation::Mode::Turntable,
+            crate::navigation::Mode::Game,
+        ] {
+            nav.mode = mode;
+            let mut view = egui::Rect::NOTHING;
+            let mut panels = Vec::new();
+            let mut dock_rect = egui::Rect::NOTHING;
+            let mut inspector_inner_width = 0.0_f32;
+            for _ in 0..3 {
+                let mut l = Layout {
+                    ribbon: true,
+                    left: true,
+                    right: true,
+                    tab: Tab::Lighting,
+                };
+                panels.clear();
+                let raw = egui::RawInput {
+                    screen_rect: Some(egui::Rect::from_min_size(
+                        egui::Pos2::ZERO,
+                        egui::vec2(800., 500.),
+                    )),
+                    ..Default::default()
+                };
+                let mut out = ctx.run_ui(raw, |ui| {
+                    panels.push(
+                        egui::Panel::top("ribbon")
+                            .show(ui, |ui| crate::ribbon::show(ui, &mut l, &state))
+                            .response
+                            .rect,
+                    );
+                    panels.push(
+                        egui::Panel::bottom("status")
+                            .show(ui, |ui| ui.label("status"))
+                            .response
+                            .rect,
+                    );
+                    panels.push(
+                        egui::Panel::left("left")
+                            .exact_size(LEFT_WIDTH)
+                            .show(ui, |_| ())
+                            .response
+                            .rect,
+                    );
+                    panels.push(
+                        egui::Panel::right("right")
+                            .exact_size(RIGHT_WIDTH)
+                            .show(ui, |ui| {
+                                egui::ScrollArea::vertical().show(ui, |ui| {
+                                    crate::camera_panel::show(ui, &mut nav);
+                                    inspector_inner_width = ui.min_rect().width();
+                                });
+                            })
+                            .response
+                            .rect,
+                    );
+                    view = egui::CentralPanel::default().show(ui, |_| ()).response.rect;
+                    dock_rect = nav.mode_pill_with_rect(&ctx, view).1;
+                });
+                out.textures_delta.clear();
+            }
+
+            assert!(
+                inspector_inner_width <= RIGHT_WIDTH - 12.0,
+                "Properties Camera inspector overflowed 280 pt width: {inspector_inner_width}"
+            );
+            assert!(
+                view.contains_rect(dock_rect.shrink(1.0)),
+                "mode {mode:?} dock {dock_rect:?} extends outside viewport {view:?}"
+            );
+            for (i, panel) in panels.iter().enumerate() {
+                assert!(
+                    !panel.intersects(dock_rect.shrink(1.0)),
+                    "panel {i} ({panel:?}) overlaps dock {dock_rect:?} in mode {mode:?}"
+                );
+            }
+            if mode != crate::navigation::Mode::Game {
+                let cube = crate::view_cube::bounds(view);
+                assert!(
+                    !cube.intersects(dock_rect),
+                    "ViewCube {cube:?} overlaps dock {dock_rect:?} in mode {mode:?}"
+                );
+                let s = vitrine_theme::number("space.4");
+                let axes_rect = egui::Rect::from_min_max(
+                    view.left_bottom() + egui::vec2(s - 6.0, -s * 3.0 - 6.0),
+                    view.left_bottom() + egui::vec2(s * 3.0 + 6.0, -s + 6.0),
+                );
+                let scale_rect = egui::Rect::from_min_max(
+                    view.left_bottom() + egui::vec2(s * 4.0, -s * 3.0 - 4.0),
+                    view.left_bottom() + egui::vec2(s * 4.0 + 125.0, -s * 1.5),
+                );
+                assert!(
+                    !axes_rect.intersects(dock_rect),
+                    "axes {axes_rect:?} overlaps dock {dock_rect:?} in mode {mode:?}"
+                );
+                assert!(
+                    !scale_rect.intersects(dock_rect),
+                    "scale bar {scale_rect:?} overlaps dock {dock_rect:?} in mode {mode:?}"
+                );
+            }
+        }
+    }
 }
