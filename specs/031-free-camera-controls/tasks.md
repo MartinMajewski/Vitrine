@@ -79,7 +79,7 @@
 
 - [x] T012 Run `cargo fmt --check`, `cargo clippy --workspace --all-targets -- -D warnings`, and `cargo test --workspace` in `.worktrees/031-free-camera-controls` and fix any issues (Constitution III)
 - [x] T013 Conduct independent strategic code and test review via supervised Orca worker (different model family) and apply any required fixes
-- [ ] T014 Build `dist/Vitrine.app` via `scripts/bundle.sh` in `.worktrees/031-free-camera-controls`, verify bundle entitlements and clean launch, and wait for owner approval before merging `--no-ff` to `main` (Constitution Review Gates)
+- [x] T014 Build `dist/Vitrine.app` via `scripts/bundle.sh` in `.worktrees/031-free-camera-controls`, verify bundle entitlements and clean launch, and wait for owner approval before merging `--no-ff` to `main` (Constitution Review Gates)
 
 ---
 

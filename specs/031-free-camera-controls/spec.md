@@ -4,7 +4,7 @@
 
 **Created**: 2026-12-27
 
-**Status**: Clarified
+**Status**: Implemented
 
 **Input**: User description: "Orbit should be the default behavior. The Camera options should get a sub-menu that opens underneath the camera modes allowing to change the camera mode's behavior. The free camera should get the upright horizontal lock, a reset upright vector button, and a zoom invert checkbox. Moreover each camera submenu should have a settings button (cog or wrench) that opens the properties inspector panel to the right, where more advanced settings can be accessed and saved as preferences in the app. In those advanced settings 3D mouse, gamepad mappings, zoom or dolly behavior should reside."
 
