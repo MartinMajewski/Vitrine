@@ -1,13 +1,23 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" width="1024" height="1024">
-<!-- Vitrine icon: a V of two vectors from one grid point to two others (owner's design, 2026-11-30). -->
-<defs><clipPath id="c"><rect x="100" y="100" width="824" height="824" rx="185"/></clipPath></defs>
-<rect x="100" y="100" width="824" height="824" rx="185" fill="#05070a"/>
-<g clip-path="url(#c)" stroke="#c7eeff" stroke-opacity=".13" stroke-width="3" fill="none"><path d="M128 100V924M100 128H924"/><path d="M192 100V924M100 192H924"/><path d="M256 100V924M100 256H924"/><path d="M320 100V924M100 320H924"/><path d="M384 100V924M100 384H924"/><path d="M448 100V924M100 448H924"/><path d="M512 100V924M100 512H924"/><path d="M576 100V924M100 576H924"/><path d="M640 100V924M100 640H924"/><path d="M704 100V924M100 704H924"/><path d="M768 100V924M100 768H924"/><path d="M832 100V924M100 832H924"/><path d="M896 100V924M100 896H924"/></g>
-<g clip-path="url(#c)">
-<circle cx="256" cy="256" r="30" fill="none" stroke="#c7eeff" stroke-width="7" stroke-opacity=".45"/><circle cx="768" cy="256" r="30" fill="none" stroke="#e50000" stroke-width="7" stroke-opacity=".45"/>
-<path d="M512 768L307.9 359.8" stroke="#c7eeff" stroke-width="54" stroke-linecap="round"/><path d="M256 256L365.1 335.6L254.2 391.1Z" fill="#c7eeff"/>
-<path d="M512 768L716.1 359.8" stroke="#e50000" stroke-width="54" stroke-linecap="round"/><path d="M768 256L769.8 391.1L658.9 335.6Z" fill="#e50000"/>
-<circle cx="512" cy="768" r="38" fill="#f3f5f6"/>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" width="1024" height="1024" role="img" aria-label="Vitrine icon">
+<!-- Vitrine icon: Option D pure neon V emblem with 4-point Nova apex, calibrated to SketchaNova's glow (2026-12-28). -->
+<defs>
+  <clipPath id="tile"><rect x="100" y="100" width="824" height="824" rx="185"/></clipPath>
+  <filter id="glow" x="-40%" y="-40%" width="180%" height="180%">
+    <feGaussianBlur stdDeviation="38"/>
+  </filter>
+</defs>
+<rect x="100" y="100" width="824" height="824" rx="185" fill="#0b0e13"/>
+<g clip-path="url(#tile)">
+  <g filter="url(#glow)" opacity="0.72">
+    <path d="M276 266L458 648" stroke="#9fe0ff" stroke-width="68" stroke-linecap="round"/>
+    <path d="M748 266L566 648" stroke="#ff2a2a" stroke-width="68" stroke-linecap="round"/>
+    <path d="M512 678C516 738 524 746 584 750C524 754 516 762 512 822C508 762 500 754 440 750C500 746 508 738 512 678Z" fill="#f2fbff"/>
+  </g>
+  <path d="M276 266L458 648" stroke="#9fe0ff" stroke-width="68" stroke-linecap="round"/>
+  <path d="M282 278L452 636" stroke="#f2fbff" stroke-width="18" stroke-linecap="round" stroke-opacity="0.42"/>
+  <path d="M748 266L566 648" stroke="#ff2a2a" stroke-width="68" stroke-linecap="round"/>
+  <path d="M742 278L572 636" stroke="#ffd6d6" stroke-width="16" stroke-linecap="round" stroke-opacity="0.38"/>
+  <path d="M512 678C516 738 524 746 584 750C524 754 516 762 512 822C508 762 500 754 440 750C500 746 508 738 512 678Z" fill="#f2fbff"/>
 </g>
-<rect x="100.5" y="100.5" width="823" height="823" rx="185" fill="none" stroke="#c7eeff" stroke-opacity=".25" stroke-width="2"/>
+<rect x="106" y="106" width="812" height="812" rx="179" fill="none" stroke="#c7eeff" stroke-opacity="0.40" stroke-width="12"/>
 </svg>
