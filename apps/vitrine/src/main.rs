@@ -54,13 +54,22 @@ fn wireframe_capable_wgpu() -> eframe::egui_wgpu::WgpuConfiguration {
     }
 }
 
+fn viewport_builder() -> egui::ViewportBuilder {
+    let builder = egui::ViewportBuilder::default()
+        .with_title("Vitrine")
+        .with_inner_size([1600.0, 1000.0])
+        .with_min_inner_size([800.0, 500.0])
+        .with_drag_and_drop(true);
+    // On macOS, passing an empty IconData tells eframe to skip setApplicationIconImage so
+    // AppKit keeps the .app bundle's Vitrine.icns in the Dock instead of the default egui logo.
+    #[cfg(target_os = "macos")]
+    let builder = builder.with_icon(egui::IconData::default());
+    builder
+}
+
 fn main() -> eframe::Result {
     let options = eframe::NativeOptions {
-        viewport: egui::ViewportBuilder::default()
-            .with_title("Vitrine")
-            .with_inner_size([1600.0, 1000.0])
-            .with_min_inner_size([800.0, 500.0])
-            .with_drag_and_drop(true),
+        viewport: viewport_builder(),
         renderer: eframe::Renderer::Wgpu,
         wgpu_options: wireframe_capable_wgpu(),
         ..Default::default()
@@ -1496,5 +1505,16 @@ mod save_tests {
         )));
         assert!(ribbon_action_focuses_tab(&commands::Action::FrameModel));
         assert!(!ribbon_action_focuses_tab(&commands::Action::ToggleRibbon));
+    }
+
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn macos_viewport_preserves_bundle_icon() {
+        let viewport = viewport_builder();
+        assert_eq!(
+            viewport.icon.as_deref(),
+            Some(&egui::IconData::default()),
+            "macOS must pass empty IconData so eframe keeps the native .app bundle icon"
+        );
     }
 }
